@@ -943,7 +943,8 @@
 
     function formatReminder(val) {
       if (!val) return "";
-      const d = new Date(val);
+      const iso = val.endsWith("Z") || val.includes("+") ? val : val + "Z";
+      const d = new Date(iso);
       if (isNaN(d.getTime())) return val;
       return d.toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
     }
