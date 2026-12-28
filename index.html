@@ -687,6 +687,7 @@
 
       <div class="btn-row">
         <button class="btn btn-primary" onclick="saveItem()">Save</button>
+        <button class="btn btn-secondary" id="skipBtn" style="display:none;" onclick="skipRecurringTask()">Skip</button>
         <button class="btn btn-secondary" id="convertBtn" style="display:none;" onclick="openConvertModal()">Convert To…</button>
         <button class="btn btn-danger" id="deleteBtn" style="display:none;" onclick="deleteItem()">Archive</button>
       </div>
@@ -1437,6 +1438,10 @@
       document.getElementById("editorHeading").textContent = id
         ? (returnToKanbanId ? "Edit Linked Task" : "Edit Item")
         : "Quick Capture";
+      const isEditingRecurringTask = Boolean(
+        id && type === "task" && state.tasks.find((x) => x.id === id)?.recurrence
+      );
+      document.getElementById("skipBtn").style.display = isEditingRecurringTask ? "inline-block" : "none";
       document.getElementById("convertBtn").style.display = id ? "inline-block" : "none";
       document.getElementById("deleteBtn").style.display = id ? "inline-block" : "none";
       document.getElementById("embeddedTasksBox").style.display = "none";
@@ -1635,6 +1640,21 @@
       closeModal("editorModal");
       await loadAll();
       showToast("Archived");
+    }
+
+    async function skipRecurringTask() {
+      if (!editingItem || editingItem.type !== "task") return;
+      try {
+        await api(`/api/tasks/${editingItem.id}`, {
+          method: "PATCH",
+          body: JSON.stringify({ skip: true }),
+        });
+        closeModal("editorModal");
+        await loadAll();
+        showToast("Skipped — moved to next cycle");
+      } catch (e) {
+        showToast("Error skipping task");
+      }
     }
 
     // ── CONVERT MODAL ─────────────────────────────────────────────
