@@ -521,11 +521,8 @@
 
       <!-- Task-specific fields -->
       <div id="fields-task">
-        <label>Category</label>
-        <select id="edTaskCat"></select>
-
-        <label>Link to Kanban Card (Optional — auto-sets Scorecard Pillar)</label>
-        <select id="edParentCard" onchange="syncTaskPillarVisibility()"></select>
+        <label>List / Category or Kanban Card</label>
+        <select id="edTaskTarget" onchange="syncTaskPillarVisibility()"></select>
 
         <div id="standalonePillarWrap">
           <label>Standalone Scorecard Pillar (Optional)</label>
@@ -967,9 +964,10 @@
           <div class="item-content" onclick="openEditor('task', '${t.id}')">
             <div class="item-title">${esc(t.title)}</div>
             <div class="item-meta">
-              <span class="badge">${esc(t.category)}</span>
+              ${parent
+                ? `<span class="badge kanban">↗ ${esc(parent.title)}</span>`
+                : `<span class="badge">${esc(t.category)}</span>`}
               ${t.recurrence ? `<span class="badge done">🔁 ${esc(t.recurrence)}</span>` : ""}
-              ${parent ? `<span class="badge kanban">↗ ${esc(parent.title)}</span>` : ""}
               ${t.due_at ? `<span>📅 ${esc(t.due_at.slice(0, 10))}</span>` : ""}
               ${t.reminder_at ? `<span>⏰ ${esc(formatReminder(t.reminder_at))}</span>` : ""}
             </div>
@@ -1083,20 +1081,26 @@
     function populateSelects() {
       const pillarList = state.settings.pillars || [];
       const pillarOpts = pillarList.map((c) => `<option value="${escAttr(c)}">${esc(c)}</option>`).join("");
-      document.getElementById("edTaskCat").innerHTML = (state.settings.task_categories || [])
-        .map((c) => `<option value="${escAttr(c)}">${esc(c)}</option>`).join("");
+
+      const catOpts = (state.settings.task_categories || [])
+        .map((c) => `<option value="cat:${escAttr(c)}">${esc(c)}</option>`).join("");
+      const cardOpts = state.kanban_cards
+        .map((c) => `<option value="card:${escAttr(c.id)}">${esc(c.title)} (${esc(c.pillar)})</option>`).join("");
+
+      document.getElementById("edTaskTarget").innerHTML =
+        `<optgroup label="Lists & Categories">${catOpts}</optgroup>` +
+        (cardOpts ? `<optgroup label="Kanban Cards">${cardOpts}</optgroup>` : "");
+
       document.getElementById("edTaskPillar").innerHTML =
         `<option value="">None (Exclude from Scorecard)</option>` + pillarOpts;
       document.getElementById("edPillar").innerHTML = pillarOpts;
       document.getElementById("edNoteCat").innerHTML = (state.settings.vault_categories || [])
         .map((c) => `<option value="${escAttr(c)}">${esc(c)}</option>`).join("");
-      document.getElementById("edParentCard").innerHTML =
-        `<option value="">— Standalone Task —</option>` +
-        state.kanban_cards.map((c) => `<option value="${c.id}">${esc(c.title)} (${esc(c.pillar)})</option>`).join("");
     }
 
     function syncTaskPillarVisibility() {
-      const hasParent = Boolean(document.getElementById("edParentCard").value);
+      const val = document.getElementById("edTaskTarget").value || "";
+      const hasParent = val.startsWith("card:");
       const wrap = document.getElementById("standalonePillarWrap");
       wrap.style.display = (hasParent || state.settings.scorecard_kanban_only) ? "none" : "block";
     }
@@ -1144,11 +1148,13 @@
           const item = state.tasks.find((x) => x.id === id);
           document.getElementById("edTitle").value = item.title;
           document.getElementById("edBody").innerHTML = item.rich_body || "";
-          document.getElementById("edTaskCat").value = item.category || "General";
+          const targetSel = document.getElementById("edTaskTarget");
+          targetSel.value = item.parent_card_id
+            ? `card:${item.parent_card_id}`
+            : `cat:${item.category || "General"}`;
           document.getElementById("edTaskPillar").value = item.pillar || "";
           document.getElementById("edRecurrence").value = item.recurrence || "";
           document.getElementById("edDue").value = item.due_at ? item.due_at.slice(0, 10) : "";
-          document.getElementById("edParentCard").value = item.parent_card_id || "";
 
           if (item.reminder_at) {
             const d = new Date(item.reminder_at + (item.reminder_at.endsWith("Z") ? "" : "Z"));
@@ -1183,12 +1189,11 @@
         document.getElementById("edDue").value = "";
         document.getElementById("edReminder").value = "";
         document.getElementById("edReminderTime").value = "";
-        document.getElementById("edParentCard").value = "";
         document.getElementById("edSprint").value = "2027-Q1";
         document.getElementById("edCue").value = "";
         if (activeTab === "board") document.getElementById("edStatus").value = boardStage;
         if (activeTab === "tasks" && taskCategoryFilter !== "All") {
-          document.getElementById("edTaskCat").value = taskCategoryFilter;
+          document.getElementById("edTaskTarget").value = `cat:${taskCategoryFilter}`;
         }
       }
       updateEditorFields();
@@ -1234,7 +1239,7 @@
         method: "POST",
         body: JSON.stringify({
           title,
-          category: "General",
+          category: "Kanban",
           pillar: parentCard ? parentCard.pillar : "",
           reminder_at,
           parent_card_id: editingItem.id,
@@ -1269,17 +1274,24 @@
             reminder_at = rawRem ? new Date(rawRem).toISOString().slice(0, 16) : null;
           }
 
-          const parent_card_id = document.getElementById("edParentCard").value || null;
-          const parentCard = parent_card_id
-            ? state.kanban_cards.find((c) => c.id === parent_card_id)
-            : null;
-          const pillar = parentCard
-            ? parentCard.pillar
-            : (state.settings.scorecard_kanban_only ? "" : document.getElementById("edTaskPillar").value);
+          const targetVal = document.getElementById("edTaskTarget").value || "";
+          let parent_card_id = null;
+          let category = "General";
+          let pillar = "";
+
+          if (targetVal.startsWith("card:")) {
+            parent_card_id = targetVal.slice(5);
+            const parentCard = state.kanban_cards.find((c) => c.id === parent_card_id);
+            category = "Kanban";
+            pillar = parentCard ? parentCard.pillar : "";
+          } else if (targetVal.startsWith("cat:")) {
+            category = targetVal.slice(4);
+            pillar = state.settings.scorecard_kanban_only ? "" : document.getElementById("edTaskPillar").value;
+          }
 
           const payload = {
             title, rich_body,
-            category: document.getElementById("edTaskCat").value,
+            category,
             pillar,
             recurrence,
             due_at,
