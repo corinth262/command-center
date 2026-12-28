@@ -609,6 +609,8 @@
         <button class="btn btn-primary" onclick="saveSettings()">Save Settings</button>
       </div>
       <div class="btn-row">
+        <button class="btn btn-primary" onclick="enablePushNotifications()">Enable Push Notifications</button>
+        <button class="btn btn-secondary" onclick="testPushNotification()">Send Test</button>
         <button class="btn btn-secondary" onclick="runArchive()">Run Archive Now</button>
         <button class="btn btn-secondary" onclick="exportBackup()">Export JSON Backup</button>
       </div>
@@ -1220,7 +1222,49 @@
       });
     }
     function escAttr(s) { return String(s || "").replace(/'/g, "\\'"); }
+const VAPID_PUBLIC_KEY = "BKq-0CTkJpYZ91bjVN4AmcEouxKUPKznHOsPppM4pvsEaZJQCER-EcV3yvkPsl0Y1J0bv-A11JcWnK5H55r-Zwo";
 
+ function urlBase64ToUint8Array(base64String) {
+   const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
+   const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
+   const rawData = atob(base64);
+   return Uint8Array.from([...rawData].map((c) => c.charCodeAt(0)));
+ }
+
+ async function enablePushNotifications() {
+   try {
+     if (!("serviceWorker" in navigator) || !("PushManager" in window)) {
+       showToast("Push not supported in this browser");
+       return;
+     }
+     const permission = await Notification.requestPermission();
+     if (permission !== "granted") {
+       showToast("Notification permission denied");
+       return;
+     }
+     const reg = await navigator.serviceWorker.ready;
+     const sub = await reg.pushManager.subscribe({
+       userVisibleOnly: true,
+       applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY),
+     });
+     await api("/api/push/subscribe", {
+       method: "POST",
+       body: JSON.stringify(sub.toJSON()),
+     });
+     showToast("Notifications enabled!");
+   } catch (e) {
+     showToast("Error enabling push");
+   }
+ }
+
+ async function testPushNotification() {
+   try {
+     await api("/api/push/test", { method: "POST" });
+     showToast("Test notification sent");
+   } catch (e) {
+     showToast("Test failed — enable notifications first");
+   }
+ }
     // Service Worker registration
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("./sw.js").catch(() => {});
