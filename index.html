@@ -593,6 +593,7 @@
     let taskCategoryFilter = "All";
     let vaultTypeFilter = "all";
     let editingItem = null; // { type, id }
+    let returnToKanbanId = null;
 
     // ── THEME ─────────────────────────────────────────────────────
     function applyTheme(mode) {
@@ -804,13 +805,22 @@
       document.getElementById("fields-note").style.display = t === "note" || t === "idea" ? "block" : "none";
     }
 
+   function formatReminder(val) {
+      if (!val) return "";
+      const d = new Date(val);
+      if (isNaN(d.getTime())) return val;
+      return d.toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+    }
+
     function openEditor(type = null, id = null) {
       populateSelects();
       editingItem = id ? { type, id } : null;
       const defaultType = type || (activeTab === "board" ? "kanban" : activeTab === "vault" ? "note" : "task");
       document.getElementById("edType").value = defaultType;
       document.getElementById("edType").disabled = Boolean(id);
-      document.getElementById("editorHeading").textContent = id ? "Edit Item" : "Quick Capture";
+      document.getElementById("editorHeading").textContent = id
+        ? (returnToKanbanId ? "Edit Linked Task" : "Edit Item")
+        : "Quick Capture";
       document.getElementById("convertBtn").style.display = id ? "inline-block" : "none";
       document.getElementById("deleteBtn").style.display = id ? "inline-block" : "none";
       document.getElementById("embeddedTasksBox").style.display = "none";
@@ -822,6 +832,7 @@
           document.getElementById("edBody").innerHTML = item.rich_body || "";
           document.getElementById("edTaskCat").value = item.category || "General";
           document.getElementById("edDue").value = item.due_at ? item.due_at.slice(0, 10) : "";
+          document.getElementById("edReminder").value = item.reminder_at ? item.reminder_at.slice(0, 16) : "";
           document.getElementById("edParentCard").value = item.parent_card_id || "";
         } else if (type === "kanban") {
           const item = state.kanban_cards.find((x) => x.id === id);
@@ -841,6 +852,7 @@
         document.getElementById("edTitle").value = "";
         document.getElementById("edBody").innerHTML = "";
         document.getElementById("edDue").value = "";
+        document.getElementById("edReminder").value = "";
         document.getElementById("edParentCard").value = "";
         document.getElementById("edCue").value = "";
         if (activeTab === "tasks" && taskCategoryFilter !== "All") {
@@ -851,6 +863,11 @@
       document.getElementById("editorModal").classList.add("open");
     }
 
+    function editSubTask(taskId, parentCardId) {
+      returnToKanbanId = parentCardId;
+      openEditor("task", taskId);
+    }
+
     function renderEmbeddedTasks(cardId) {
       const box = document.getElementById("embeddedTasksBox");
       box.style.display = "block";
@@ -858,27 +875,35 @@
       document.getElementById("embeddedTasksList").innerHTML = linked.length
         ? linked
             .map(
-              (t) => `<div style="display:flex;align-items:center;gap:8px;padding:4px 0;">
-                <input type="checkbox" ${t.is_done ? "checked" : ""} onchange="toggleTask('${t.id}', this.checked)" />
-                <span style="${t.is_done ? "text-decoration:line-through;color:var(--muted);" : ""}">${esc(t.title)}</span>
+              (t) => `<div style="display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--border);">
+                <input type="checkbox" class="item-check" ${t.is_done ? "checked" : ""} onchange="toggleTask('${t.id}', this.checked)" />
+                <div style="flex:1;min-width:0;cursor:pointer;" onclick="editSubTask('${t.id}', '${cardId}')">
+                  <div style="font-size:0.9rem;${t.is_done ? "text-decoration:line-through;color:var(--muted);" : ""}">${esc(t.title)}</div>
+                  ${t.reminder_at ? `<div style="font-size:0.74rem;color:var(--muted);">⏰ ${esc(formatReminder(t.reminder_at))}</div>` : ""}
+                </div>
+                <button type="button" class="icon-btn" style="padding:5px 8px;font-size:0.8rem;" onclick="editSubTask('${t.id}', '${cardId}')" title="Edit task">✎</button>
               </div>`
             )
             .join("")
-        : `<div style="font-size:0.82rem;color:var(--muted);">No linked tasks yet.</div>`;
+        : `<div style="font-size:0.82rem;color:var(--muted);padding:4px 0;">No linked tasks yet.</div>`;
     }
 
     async function addSubTask() {
       if (!editingItem || editingItem.type !== "kanban") return;
       const input = document.getElementById("newSubTaskTitle");
+      const remInput = document.getElementById("newSubTaskReminder");
       const title = input.value.trim();
       if (!title) return;
+      const reminder_at = remInput.value || null;
       await api("/api/tasks", {
         method: "POST",
-        body: JSON.stringify({ title, category: "General", parent_card_id: editingItem.id }),
+        body: JSON.stringify({ title, category: "General", reminder_at, parent_card_id: editingItem.id }),
       });
       input.value = "";
+      remInput.value = "";
       await loadAll();
       renderEmbeddedTasks(editingItem.id);
+      showToast("Sub-task added");
     }
 
     async function saveItem() {
@@ -892,6 +917,7 @@
             title, rich_body,
             category: document.getElementById("edTaskCat").value,
             due_at: document.getElementById("edDue").value || null,
+            reminder_at: document.getElementById("edReminder").value || null,
             parent_card_id: document.getElementById("edParentCard").value || null,
           };
           if (editingItem) await api(`/api/tasks/${editingItem.id}`, { method: "PATCH", body: JSON.stringify(payload) });
@@ -914,14 +940,19 @@
           if (editingItem) await api(`/api/notes/${editingItem.id}`, { method: "PATCH", body: JSON.stringify(payload) });
           else await api("/api/notes", { method: "POST", body: JSON.stringify(payload) });
         }
-        closeModal("editorModal");
+        const backToCard = returnToKanbanId;
+        returnToKanbanId = null;
         await loadAll();
+        if (backToCard) {
+          openEditor("kanban", backToCard);
+        } else {
+          closeModal("editorModal");
+        }
         showToast("Saved");
       } catch (e) {
         showToast("Error saving item");
       }
     }
-
     async function deleteItem() {
       if (!editingItem) return;
       const endpoint = editingItem.type === "kanban" ? "kanban" : editingItem.type === "task" ? "tasks" : "notes";
