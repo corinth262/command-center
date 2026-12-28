@@ -1,0 +1,1017 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0f172a" id="themeColorMeta" />
+  <title>Command Center</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" href="./icon-192.png" />
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --surface: #ffffff;
+      --surface-2: #e2e8f0;
+      --text: #0f172a;
+      --muted: #64748b;
+      --border: #cbd5e1;
+      --accent: #3b82f6;
+      --accent-soft: rgba(59, 130, 246, 0.12);
+      --danger: #ef4444;
+      --success: #10b981;
+      --warning: #f59e0b;
+      --radius: 14px;
+      --shadow: 0 2px 10px rgba(0, 0, 0, 0.06);
+      --nav-height: 68px;
+    }
+
+    [data-theme="dark"] {
+      --bg: #0f172a;
+      --surface: #1e293b;
+      --surface-2: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --border: #334155;
+      --accent: #60a5fa;
+      --accent-soft: rgba(96, 165, 250, 0.16);
+      --shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding-bottom: calc(var(--nav-height) + 24px);
+      transition: background 0.2s ease, color 0.2s ease;
+    }
+
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 16px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+    }
+    header h1 {
+      margin: 0;
+      font-size: 1.15rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+    .header-actions {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+    .icon-btn {
+      background: var(--surface-2);
+      color: var(--text);
+      border: none;
+      border-radius: 10px;
+      padding: 8px 10px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    main {
+      max-width: 720px;
+      margin: 0 auto;
+      padding: 14px 14px 0;
+    }
+
+    .tab-view { display: none; }
+    .tab-view.active { display: block; }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px;
+      margin-bottom: 12px;
+      box-shadow: var(--shadow);
+    }
+
+    .section-title {
+      font-size: 0.8rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      margin: 14px 4px 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .pill-row {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      padding-bottom: 6px;
+      margin-bottom: 10px;
+      scrollbar-width: none;
+    }
+    .pill-row::-webkit-scrollbar { display: none; }
+    .pill {
+      flex: 0 0 auto;
+      padding: 6px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--muted);
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .pill.active {
+      background: var(--accent);
+      color: #fff;
+      border-color: var(--accent);
+    }
+
+    .badge {
+      display: inline-block;
+      font-size: 0.7rem;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 6px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      margin-right: 4px;
+    }
+    .badge.kanban { background: rgba(245, 158, 11, 0.16); color: var(--warning); }
+    .badge.done { background: rgba(16, 185, 129, 0.16); color: var(--success); }
+
+    .item-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 12px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      margin-bottom: 8px;
+    }
+    .item-row.done .item-title {
+      text-decoration: line-through;
+      color: var(--muted);
+    }
+    .item-check {
+      width: 22px;
+      height: 22px;
+      margin-top: 2px;
+      accent-color: var(--accent);
+      flex-shrink: 0;
+    }
+    .item-content { flex: 1; min-width: 0; cursor: pointer; }
+    .item-title { font-weight: 600; font-size: 0.96rem; margin-bottom: 3px; word-break: break-word; }
+    .item-meta { font-size: 0.76rem; color: var(--muted); display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+
+    .rich-preview {
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin-top: 4px;
+      max-height: 54px;
+      overflow: hidden;
+    }
+
+    /* Quick Capture FAB */
+    .fab {
+      position: fixed;
+      right: 18px;
+      bottom: calc(var(--nav-height) + 18px);
+      width: 56px;
+      height: 56px;
+      border-radius: 50%;
+      border: none;
+      background: var(--accent);
+      color: #fff;
+      font-size: 1.8rem;
+      line-height: 1;
+      box-shadow: 0 6px 20px rgba(59, 130, 246, 0.45);
+      cursor: pointer;
+      z-index: 30;
+    }
+
+    /* Bottom Navigation */
+    nav.bottom-nav {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      height: var(--nav-height);
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      z-index: 25;
+      padding-bottom: env(safe-area-inset-bottom);
+    }
+    .nav-btn {
+      background: none;
+      border: none;
+      color: var(--muted);
+      font-size: 0.72rem;
+      font-weight: 600;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      cursor: pointer;
+    }
+    .nav-btn.active { color: var(--accent); }
+    .nav-icon { font-size: 1.25rem; }
+
+    /* Modal / Drawer */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.55);
+      display: none;
+      align-items: flex-end;
+      justify-content: center;
+      z-index: 50;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      width: 100%;
+      max-width: 640px;
+      max-height: 90vh;
+      overflow-y: auto;
+      background: var(--surface);
+      border-top-left-radius: 20px;
+      border-top-right-radius: 20px;
+      padding: 18px 16px 28px;
+      border-top: 1px solid var(--border);
+    }
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+    .modal-header h2 { margin: 0; font-size: 1.05rem; }
+
+    label {
+      display: block;
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--muted);
+      margin: 10px 0 4px;
+    }
+    input[type="text"], input[type="number"], input[type="date"], input[type="time"], input[type="datetime-local"], select, textarea {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 0.95rem;
+      font-family: inherit;
+    }
+
+    .rte-toolbar {
+      display: flex;
+      gap: 4px;
+      margin-bottom: 4px;
+    }
+    .rte-toolbar button {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 4px 9px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .rte-editor {
+      min-height: 96px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 0.92rem;
+      outline: none;
+    }
+    .rte-editor ul { padding-left: 20px; margin: 4px 0; }
+
+    .btn-row {
+      display: flex;
+      gap: 8px;
+      margin-top: 14px;
+      flex-wrap: wrap;
+    }
+    .btn {
+      flex: 1;
+      padding: 11px 14px;
+      border-radius: 10px;
+      border: none;
+      font-size: 0.92rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .btn-primary { background: var(--accent); color: #fff; }
+    .btn-secondary { background: var(--surface-2); color: var(--text); }
+    .btn-danger { background: var(--danger); color: #fff; }
+
+    .toggle-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 0;
+      font-size: 0.9rem;
+    }
+
+    .toast {
+      position: fixed;
+      top: 70px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: var(--text);
+      color: var(--bg);
+      padding: 8px 16px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      z-index: 100;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+    }
+    .toast.show { opacity: 1; }
+    .empty { text-align: center; color: var(--muted); padding: 24px 12px; font-size: 0.9rem; }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h1 id="headerTitle">Today</h1>
+    <div class="header-actions">
+      <button class="icon-btn" onclick="openSettingsModal()" title="Settings">⚙️</button>
+      <button class="icon-btn" onclick="loadAll(true)" title="Sync">↻</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- TAB 1: TODAY -->
+    <section id="tab-today" class="tab-view active">
+      <div class="section-title">
+        <span>This Week's Focus</span>
+        <span id="wipBadge">0 / 3</span>
+      </div>
+      <div id="todayFocusList"></div>
+
+      <div class="section-title">
+        <span>Open Tasks</span>
+        <span id="todayTaskCount">0</span>
+      </div>
+      <div id="todayTasksList"></div>
+    </section>
+
+    <!-- TAB 2: BOARD (KANBAN) -->
+    <section id="tab-board" class="tab-view">
+      <div class="pill-row" id="boardStagePills">
+        <button class="pill active" data-stage="this_week" onclick="setBoardStage('this_week')">This Week</button>
+        <button class="pill" data-stage="queue" onclick="setBoardStage('queue')">Queue</button>
+        <button class="pill" data-stage="done" onclick="setBoardStage('done')">Done</button>
+      </div>
+      <div id="boardList"></div>
+    </section>
+
+    <!-- TAB 3: TASKS & REMINDERS -->
+    <section id="tab-tasks" class="tab-view">
+      <div class="pill-row" id="taskCatPills"></div>
+      <div class="card" style="padding: 8px 12px;">
+        <div class="toggle-row" style="padding: 0;">
+          <span>Hide Kanban Tasks</span>
+          <input type="checkbox" id="hideKanbanToggle" onchange="renderTasks()" class="item-check" />
+        </div>
+      </div>
+      <div id="tasksList"></div>
+    </section>
+
+    <!-- TAB 4: VAULT (NOTES & IDEAS) -->
+    <section id="tab-vault" class="tab-view">
+      <div class="pill-row" id="vaultTypePills">
+        <button class="pill active" data-vtype="all" onclick="setVaultType('all')">All</button>
+        <button class="pill" data-vtype="note" onclick="setVaultType('note')">Notes</button>
+        <button class="pill" data-vtype="idea" onclick="setVaultType('idea')">Ideas</button>
+      </div>
+      <div id="vaultList"></div>
+    </section>
+  </main>
+
+  <button class="fab" onclick="openEditor()" title="Quick Capture">+</button>
+
+  <nav class="bottom-nav">
+    <button class="nav-btn active" data-tab="today" onclick="switchTab('today')">
+      <span class="nav-icon">☀️</span><span>Today</span>
+    </button>
+    <button class="nav-btn" data-tab="board" onclick="switchTab('board')">
+      <span class="nav-icon">📋</span><span>Board</span>
+    </button>
+    <button class="nav-btn" data-tab="tasks" onclick="switchTab('tasks')">
+      <span class="nav-icon">✅</span><span>Tasks</span>
+    </button>
+    <button class="nav-btn" data-tab="vault" onclick="switchTab('vault')">
+      <span class="nav-icon">🗄️</span><span>Vault</span>
+    </button>
+  </nav>
+
+  <!-- UNIVERSAL ITEM EDITOR MODAL -->
+  <div class="modal-backdrop" id="editorModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h2 id="editorHeading">Quick Capture</h2>
+        <button class="icon-btn" onclick="closeModal('editorModal')">✕</button>
+      </div>
+
+      <label>Item Type</label>
+      <select id="edType" onchange="updateEditorFields()">
+        <option value="task">Task / Reminder</option>
+        <option value="kanban">Kanban Card</option>
+        <option value="note">Note (Vault)</option>
+        <option value="idea">Idea (Vault)</option>
+      </select>
+
+      <label>Title</label>
+      <input type="text" id="edTitle" placeholder="What needs to be captured?" />
+
+      <label>Details (Rich Text)</label>
+      <div class="rte-toolbar">
+        <button type="button" onclick="fmt('bold')">B</button>
+        <button type="button" onclick="fmt('italic')"><em>I</em></button>
+        <button type="button" onclick="fmt('insertUnorderedList')">• List</button>
+      </div>
+      <div class="rte-editor" id="edBody" contenteditable="true"></div>
+
+      <!-- Task-specific fields -->
+      <div id="fields-task">
+        <label>Category</label>
+        <select id="edTaskCat"></select>
+        <label>Due Date (Optional)</label>
+        <input type="date" id="edDue" />
+        <label>Link to Kanban Card (Optional)</label>
+        <select id="edParentCard"></select>
+      </div>
+
+      <!-- Kanban-specific fields -->
+      <div id="fields-kanban" style="display:none;">
+        <label>Column / Status</label>
+        <select id="edStatus">
+          <option value="queue">Queue</option>
+          <option value="this_week">This Week</option>
+          <option value="done">Done</option>
+        </select>
+        <label>Pillar</label>
+        <select id="edPillar"></select>
+        <label>Trigger / When-Then Cue</label>
+        <input type="text" id="edCue" placeholder="e.g., After morning coffee..." />
+        <div id="embeddedTasksBox" style="display:none; margin-top:12px;">
+          <label>Linked Sub-Tasks</label>
+          <div id="embeddedTasksList"></div>
+          <div style="display:flex; gap:6px; margin-top:6px;">
+            <input type="text" id="newSubTaskTitle" placeholder="Add linked task..." />
+            <button type="button" class="icon-btn" onclick="addSubTask()">Add</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Note/Idea-specific fields -->
+      <div id="fields-note" style="display:none;">
+        <label>Vault Category</label>
+        <select id="edNoteCat"></select>
+      </div>
+
+      <div class="btn-row">
+        <button class="btn btn-primary" onclick="saveItem()">Save</button>
+        <button class="btn btn-secondary" id="convertBtn" style="display:none;" onclick="openConvertModal()">Convert To…</button>
+        <button class="btn btn-danger" id="deleteBtn" style="display:none;" onclick="deleteItem()">Archive</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- UNIVERSAL CONVERT MODAL -->
+  <div class="modal-backdrop" id="convertModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h2>Convert Item To…</h2>
+        <button class="icon-btn" onclick="closeModal('convertModal')">✕</button>
+      </div>
+      <label>Target Type</label>
+      <select id="cvTarget">
+        <option value="kanban">Kanban Card</option>
+        <option value="task">Task</option>
+        <option value="note">Note (Vault)</option>
+        <option value="idea">Idea (Vault)</option>
+      </select>
+      <label>Mode</label>
+      <select id="cvMode">
+        <option value="move">Move (archives original)</option>
+        <option value="copy">Copy (keeps original active)</option>
+      </select>
+      <div class="btn-row">
+        <button class="btn btn-primary" onclick="runConvert()">Convert</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- SETTINGS MODAL -->
+  <div class="modal-backdrop" id="settingsModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h2>Settings</h2>
+        <button class="icon-btn" onclick="closeModal('settingsModal')">✕</button>
+      </div>
+
+      <label>Appearance / Theme</label>
+      <select id="setTheme" onchange="applyTheme(this.value)">
+        <option value="auto">Auto (Match Phone)</option>
+        <option value="light">Light Mode</option>
+        <option value="dark">Dark Mode</option>
+      </select>
+
+      <label>Weekly WIP Limit (Focus Cards)</label>
+      <input type="number" id="setWip" min="1" max="10" />
+
+      <label>Task Categories (comma-separated)</label>
+      <input type="text" id="setTaskCats" />
+
+      <label>Kanban Pillars (comma-separated)</label>
+      <input type="text" id="setPillars" />
+
+      <label>Vault Categories (comma-separated)</label>
+      <input type="text" id="setVaultCats" />
+
+      <label>Tier 1 Archive After (days completed)</label>
+      <input type="number" id="setArchiveDays" min="1" max="365" />
+
+      <div class="btn-row">
+        <button class="btn btn-primary" onclick="saveSettings()">Save Settings</button>
+      </div>
+      <div class="btn-row">
+        <button class="btn btn-secondary" onclick="runArchive()">Run Archive Now</button>
+        <button class="btn btn-secondary" onclick="exportBackup()">Export JSON Backup</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const API_BASE = "https://command-center-api.atkins-cory.workers.dev";
+
+    let state = {
+      settings: {
+        theme: "auto",
+        wip_limit: 3,
+        pillars: ["Career", "Health", "Home", "Family", "Personal"],
+        task_categories: ["General", "Grocery List", "Packing List", "Errands", "House"],
+        vault_categories: ["Ideas", "Notes", "Recipes", "Reference"],
+        tier1_archive_days: 14,
+      },
+      kanban_cards: [],
+      tasks: [],
+      notes: [],
+    };
+
+    let activeTab = "today";
+    let boardStage = "this_week";
+    let taskCategoryFilter = "All";
+    let vaultTypeFilter = "all";
+    let editingItem = null; // { type, id }
+
+    // ── THEME ─────────────────────────────────────────────────────
+    function applyTheme(mode) {
+      localStorage.setItem("cc_theme", mode);
+      const isDark =
+        mode === "dark" ||
+        (mode === "auto" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+      document.documentElement.setAttribute("data-theme", isDark ? "dark" : "light");
+      document.getElementById("themeColorMeta").setAttribute("content", isDark ? "#0f172a" : "#ffffff");
+    }
+    applyTheme(localStorage.getItem("cc_theme") || "auto");
+    window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
+      if ((localStorage.getItem("cc_theme") || "auto") === "auto") applyTheme("auto");
+    });
+
+    function showToast(msg) {
+      const t = document.getElementById("toast");
+      t.textContent = msg;
+      t.classList.add("show");
+      setTimeout(() => t.classList.remove("show"), 2200);
+    }
+
+    async function api(path, opts = {}) {
+      const res = await fetch(`${API_BASE}${path}`, {
+        headers: { "Content-Type": "application/json" },
+        ...opts,
+      });
+      if (!res.ok) throw new Error(`API error ${res.status}`);
+      return res.json();
+    }
+
+    async function loadAll(notify = false) {
+      try {
+        const data = await api("/api/bootstrap");
+        state = {
+          settings: { ...state.settings, ...(data.settings || {}) },
+          kanban_cards: data.kanban_cards || [],
+          tasks: data.tasks || [],
+          notes: data.notes || [],
+        };
+        applyTheme(state.settings.theme || "auto");
+        renderAll();
+        if (notify) showToast("Synced with Cloudflare");
+      } catch (e) {
+        showToast("Sync error — check connection");
+      }
+    }
+
+    function renderAll() {
+      renderToday();
+      renderBoard();
+      renderTasks();
+      renderVault();
+    }
+
+    // ── NAVIGATION ────────────────────────────────────────────────
+    function switchTab(tab) {
+      activeTab = tab;
+      document.querySelectorAll(".tab-view").forEach((el) => el.classList.remove("active"));
+      document.getElementById(`tab-${tab}`).classList.add("active");
+      document.querySelectorAll(".nav-btn").forEach((b) =>
+        b.classList.toggle("active", b.dataset.tab === tab)
+      );
+      const titles = { today: "Today", board: "Board", tasks: "Tasks & Lists", vault: "Vault" };
+      document.getElementById("headerTitle").textContent = titles[tab];
+    }
+
+    // ── RENDER: TODAY ─────────────────────────────────────────────
+    function renderToday() {
+      const wip = Number(state.settings.wip_limit || 3);
+      const focus = state.kanban_cards.filter((c) => c.status === "this_week");
+      document.getElementById("wipBadge").textContent = `${focus.length} / ${wip}`;
+      const fEl = document.getElementById("todayFocusList");
+      fEl.innerHTML = focus.length
+        ? focus.map(cardHtml).join("")
+        : `<div class="empty">No active focus cards. Pull one into "This Week" from the Board.</div>`;
+
+      const openTasks = state.tasks.filter((t) => !t.is_done).slice(0, 12);
+      document.getElementById("todayTaskCount").textContent = openTasks.length;
+      const tEl = document.getElementById("todayTasksList");
+      tEl.innerHTML = openTasks.length
+        ? openTasks.map(taskHtml).join("")
+        : `<div class="empty">All caught up! Tap + to capture something.</div>`;
+    }
+
+    // ── RENDER: BOARD ─────────────────────────────────────────────
+    function setBoardStage(stage) {
+      boardStage = stage;
+      document.querySelectorAll("#boardStagePills .pill").forEach((p) =>
+        p.classList.toggle("active", p.dataset.stage === stage)
+      );
+      renderBoard();
+    }
+    function renderBoard() {
+      const cards = state.kanban_cards.filter((c) => c.status === boardStage);
+      document.getElementById("boardList").innerHTML = cards.length
+        ? cards.map(cardHtml).join("")
+        : `<div class="empty">No cards in this column.</div>`;
+    }
+    function cardHtml(c) {
+      const linkedCount = state.tasks.filter((t) => t.parent_card_id === c.id).length;
+      const doneCount = state.tasks.filter((t) => t.parent_card_id === c.id && t.is_done).length;
+      return `
+        <div class="card" onclick="openEditor('kanban', '${c.id}')" style="cursor:pointer;">
+          <div class="item-title">${esc(c.title)}</div>
+          <div class="item-meta">
+            <span class="badge">${esc(c.pillar)}</span>
+            ${linkedCount ? `<span class="badge kanban">Tasks ${doneCount}/${linkedCount}</span>` : ""}
+            ${c.trigger_cue ? `<span>⚡ ${esc(c.trigger_cue)}</span>` : ""}
+          </div>
+          ${c.rich_body ? `<div class="rich-preview">${c.rich_body}</div>` : ""}
+        </div>`;
+    }
+
+    // ── RENDER: TASKS ─────────────────────────────────────────────
+    function setTaskCategory(cat) {
+      taskCategoryFilter = cat;
+      renderTasks();
+    }
+    function renderTasks() {
+      const cats = ["All", ...(state.settings.task_categories || [])];
+      document.getElementById("taskCatPills").innerHTML = cats
+        .map(
+          (cat) =>
+            `<button class="pill ${cat === taskCategoryFilter ? "active" : ""}" onclick="setTaskCategory('${escAttr(cat)}')">${esc(cat)}</button>`
+        )
+        .join("");
+
+      const hideKanban = document.getElementById("hideKanbanToggle").checked;
+      let items = state.tasks;
+      if (taskCategoryFilter !== "All") items = items.filter((t) => t.category === taskCategoryFilter);
+      if (hideKanban) items = items.filter((t) => !t.parent_card_id);
+
+      document.getElementById("tasksList").innerHTML = items.length
+        ? items.map(taskHtml).join("")
+        : `<div class="empty">No tasks match this filter.</div>`;
+    }
+    function taskHtml(t) {
+      const parent = t.parent_card_id
+        ? state.kanban_cards.find((c) => c.id === t.parent_card_id)
+        : null;
+      return `
+        <div class="item-row ${t.is_done ? "done" : ""}">
+          <input type="checkbox" class="item-check" ${t.is_done ? "checked" : ""}
+            onchange="toggleTask('${t.id}', this.checked)" />
+          <div class="item-content" onclick="openEditor('task', '${t.id}')">
+            <div class="item-title">${esc(t.title)}</div>
+            <div class="item-meta">
+              <span class="badge">${esc(t.category)}</span>
+              ${parent ? `<span class="badge kanban">↗ ${esc(parent.title)}</span>` : ""}
+              ${t.due_at ? `<span>📅 ${esc(t.due_at.slice(0, 10))}</span>` : ""}
+            </div>
+          </div>
+        </div>`;
+    }
+    async function toggleTask(id, checked) {
+      const t = state.tasks.find((x) => x.id === id);
+      if (t) t.is_done = checked ? 1 : 0;
+      renderAll();
+      await api(`/api/tasks/${id}`, { method: "PATCH", body: JSON.stringify({ is_done: checked ? 1 : 0 }) });
+    }
+
+    // ── RENDER: VAULT ─────────────────────────────────────────────
+    function setVaultType(vtype) {
+      vaultTypeFilter = vtype;
+      document.querySelectorAll("#vaultTypePills .pill").forEach((p) =>
+        p.classList.toggle("active", p.dataset.vtype === vtype)
+      );
+      renderVault();
+    }
+    function renderVault() {
+      let items = state.notes;
+      if (vaultTypeFilter !== "all") items = items.filter((n) => n.note_type === vaultTypeFilter);
+      document.getElementById("vaultList").innerHTML = items.length
+        ? items
+            .map(
+              (n) => `
+          <div class="card" onclick="openEditor('${n.note_type}', '${n.id}')" style="cursor:pointer;">
+            <div class="item-title">${esc(n.title)}</div>
+            <div class="item-meta">
+              <span class="badge">${esc(n.note_type === "idea" ? "Idea" : "Note")}</span>
+              <span class="badge done">${esc(n.category)}</span>
+            </div>
+            ${n.rich_body ? `<div class="rich-preview">${n.rich_body}</div>` : ""}
+          </div>`
+            )
+            .join("")
+        : `<div class="empty">Your vault is empty. Tap + to add a note or idea.</div>`;
+    }
+
+    // ── EDITOR MODAL ──────────────────────────────────────────────
+    function populateSelects() {
+      document.getElementById("edTaskCat").innerHTML = (state.settings.task_categories || [])
+        .map((c) => `<option value="${escAttr(c)}">${esc(c)}</option>`).join("");
+      document.getElementById("edPillar").innerHTML = (state.settings.pillars || [])
+        .map((c) => `<option value="${escAttr(c)}">${esc(c)}</option>`).join("");
+      document.getElementById("edNoteCat").innerHTML = (state.settings.vault_categories || [])
+        .map((c) => `<option value="${escAttr(c)}">${esc(c)}</option>`).join("");
+      document.getElementById("edParentCard").innerHTML =
+        `<option value="">— Standalone Task —</option>` +
+        state.kanban_cards.map((c) => `<option value="${c.id}">${esc(c.title)}</option>`).join("");
+    }
+
+    function updateEditorFields() {
+      const t = document.getElementById("edType").value;
+      document.getElementById("fields-task").style.display = t === "task" ? "block" : "none";
+      document.getElementById("fields-kanban").style.display = t === "kanban" ? "block" : "none";
+      document.getElementById("fields-note").style.display = t === "note" || t === "idea" ? "block" : "none";
+    }
+
+    function openEditor(type = null, id = null) {
+      populateSelects();
+      editingItem = id ? { type, id } : null;
+      const defaultType = type || (activeTab === "board" ? "kanban" : activeTab === "vault" ? "note" : "task");
+      document.getElementById("edType").value = defaultType;
+      document.getElementById("edType").disabled = Boolean(id);
+      document.getElementById("editorHeading").textContent = id ? "Edit Item" : "Quick Capture";
+      document.getElementById("convertBtn").style.display = id ? "inline-block" : "none";
+      document.getElementById("deleteBtn").style.display = id ? "inline-block" : "none";
+      document.getElementById("embeddedTasksBox").style.display = "none";
+
+      if (id) {
+        if (type === "task") {
+          const item = state.tasks.find((x) => x.id === id);
+          document.getElementById("edTitle").value = item.title;
+          document.getElementById("edBody").innerHTML = item.rich_body || "";
+          document.getElementById("edTaskCat").value = item.category || "General";
+          document.getElementById("edDue").value = item.due_at ? item.due_at.slice(0, 10) : "";
+          document.getElementById("edParentCard").value = item.parent_card_id || "";
+        } else if (type === "kanban") {
+          const item = state.kanban_cards.find((x) => x.id === id);
+          document.getElementById("edTitle").value = item.title;
+          document.getElementById("edBody").innerHTML = item.rich_body || "";
+          document.getElementById("edStatus").value = item.status;
+          document.getElementById("edPillar").value = item.pillar;
+          document.getElementById("edCue").value = item.trigger_cue || "";
+          renderEmbeddedTasks(id);
+        } else {
+          const item = state.notes.find((x) => x.id === id);
+          document.getElementById("edTitle").value = item.title;
+          document.getElementById("edBody").innerHTML = item.rich_body || "";
+          document.getElementById("edNoteCat").value = item.category || "Notes";
+        }
+      } else {
+        document.getElementById("edTitle").value = "";
+        document.getElementById("edBody").innerHTML = "";
+        document.getElementById("edDue").value = "";
+        document.getElementById("edParentCard").value = "";
+        document.getElementById("edCue").value = "";
+        if (activeTab === "tasks" && taskCategoryFilter !== "All") {
+          document.getElementById("edTaskCat").value = taskCategoryFilter;
+        }
+      }
+      updateEditorFields();
+      document.getElementById("editorModal").classList.add("open");
+    }
+
+    function renderEmbeddedTasks(cardId) {
+      const box = document.getElementById("embeddedTasksBox");
+      box.style.display = "block";
+      const linked = state.tasks.filter((t) => t.parent_card_id === cardId);
+      document.getElementById("embeddedTasksList").innerHTML = linked.length
+        ? linked
+            .map(
+              (t) => `<div style="display:flex;align-items:center;gap:8px;padding:4px 0;">
+                <input type="checkbox" ${t.is_done ? "checked" : ""} onchange="toggleTask('${t.id}', this.checked)" />
+                <span style="${t.is_done ? "text-decoration:line-through;color:var(--muted);" : ""}">${esc(t.title)}</span>
+              </div>`
+            )
+            .join("")
+        : `<div style="font-size:0.82rem;color:var(--muted);">No linked tasks yet.</div>`;
+    }
+
+    async function addSubTask() {
+      if (!editingItem || editingItem.type !== "kanban") return;
+      const input = document.getElementById("newSubTaskTitle");
+      const title = input.value.trim();
+      if (!title) return;
+      await api("/api/tasks", {
+        method: "POST",
+        body: JSON.stringify({ title, category: "General", parent_card_id: editingItem.id }),
+      });
+      input.value = "";
+      await loadAll();
+      renderEmbeddedTasks(editingItem.id);
+    }
+
+    async function saveItem() {
+      const type = document.getElementById("edType").value;
+      const title = document.getElementById("edTitle").value.trim() || "Untitled";
+      const rich_body = document.getElementById("edBody").innerHTML;
+
+      try {
+        if (type === "task") {
+          const payload = {
+            title, rich_body,
+            category: document.getElementById("edTaskCat").value,
+            due_at: document.getElementById("edDue").value || null,
+            parent_card_id: document.getElementById("edParentCard").value || null,
+          };
+          if (editingItem) await api(`/api/tasks/${editingItem.id}`, { method: "PATCH", body: JSON.stringify(payload) });
+          else await api("/api/tasks", { method: "POST", body: JSON.stringify(payload) });
+        } else if (type === "kanban") {
+          const payload = {
+            title, rich_body,
+            status: document.getElementById("edStatus").value,
+            pillar: document.getElementById("edPillar").value,
+            trigger_cue: document.getElementById("edCue").value,
+          };
+          if (editingItem) await api(`/api/kanban/${editingItem.id}`, { method: "PATCH", body: JSON.stringify(payload) });
+          else await api("/api/kanban", { method: "POST", body: JSON.stringify(payload) });
+        } else {
+          const payload = {
+            title, rich_body,
+            note_type: type === "idea" ? "idea" : "note",
+            category: document.getElementById("edNoteCat").value,
+          };
+          if (editingItem) await api(`/api/notes/${editingItem.id}`, { method: "PATCH", body: JSON.stringify(payload) });
+          else await api("/api/notes", { method: "POST", body: JSON.stringify(payload) });
+        }
+        closeModal("editorModal");
+        await loadAll();
+        showToast("Saved");
+      } catch (e) {
+        showToast("Error saving item");
+      }
+    }
+
+    async function deleteItem() {
+      if (!editingItem) return;
+      const endpoint = editingItem.type === "kanban" ? "kanban" : editingItem.type === "task" ? "tasks" : "notes";
+      await api(`/api/${endpoint}/${editingItem.id}`, { method: "PATCH", body: JSON.stringify({ is_archived: 1 }) });
+      closeModal("editorModal");
+      await loadAll();
+      showToast("Archived");
+    }
+
+    // ── CONVERT MODAL ─────────────────────────────────────────────
+    function openConvertModal() {
+      document.getElementById("convertModal").classList.add("open");
+    }
+    async function runConvert() {
+      if (!editingItem) return;
+      await api("/api/convert", {
+        method: "POST",
+        body: JSON.stringify({
+          source_type: editingItem.type,
+          source_id: editingItem.id,
+          target_type: document.getElementById("cvTarget").value,
+          mode: document.getElementById("cvMode").value,
+        }),
+      });
+      closeModal("convertModal");
+      closeModal("editorModal");
+      await loadAll();
+      showToast("Converted!");
+    }
+
+    // ── SETTINGS MODAL ────────────────────────────────────────────
+    function openSettingsModal() {
+      const s = state.settings;
+      document.getElementById("setTheme").value = s.theme || "auto";
+      document.getElementById("setWip").value = s.wip_limit || 3;
+      document.getElementById("setTaskCats").value = (s.task_categories || []).join(", ");
+      document.getElementById("setPillars").value = (s.pillars || []).join(", ");
+      document.getElementById("setVaultCats").value = (s.vault_categories || []).join(", ");
+      document.getElementById("setArchiveDays").value = s.tier1_archive_days || 14;
+      document.getElementById("settingsModal").classList.add("open");
+    }
+
+    async function saveSettings() {
+      const splitList = (id) =>
+        document.getElementById(id).value.split(",").map((x) => x.trim()).filter(Boolean);
+      const payload = {
+        theme: document.getElementById("setTheme").value,
+        wip_limit: Number(document.getElementById("setWip").value || 3),
+        task_categories: splitList("setTaskCats"),
+        pillars: splitList("setPillars"),
+        vault_categories: splitList("setVaultCats"),
+        tier1_archive_days: Number(document.getElementById("setArchiveDays").value || 14),
+      };
+      await api("/api/settings", { method: "PUT", body: JSON.stringify(payload) });
+      applyTheme(payload.theme);
+      closeModal("settingsModal");
+      await loadAll();
+      showToast("Settings saved");
+    }
+
+    async function runArchive() {
+      const res = await api("/api/archive/run", { method: "POST" });
+      await loadAll();
+      showToast(`Archived ${res.archived_kanban} cards, ${res.archived_tasks} tasks`);
+    }
+
+    async function exportBackup() {
+      const data = await api("/api/export");
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `command-center-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      showToast("Backup downloaded");
+    }
+
+    function fmt(cmd) { document.execCommand(cmd, false, null); }
+    function closeModal(id) { document.getElementById(id).classList.remove("open"); }
+    function esc(s) { return String(s || "").replace(/[&<>"']/g, (c) => ({ "&": "&", "<": "<", ">": ">", '"': """, "'": "'" }[c])); }
+    function escAttr(s) { return String(s || "").replace(/'/g, "\\'"); }
+
+    // Service Worker registration
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("./sw.js").catch(() => {});
+    }
+
+    // Handle shortcut URL params
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("tab")) switchTab(params.get("tab"));
+    if (params.get("category")) taskCategoryFilter = params.get("category");
+
+    loadAll().then(() => {
+      if (params.get("action") === "capture") openEditor();
+    });
+  </script>
+</body>
+</html>
