@@ -831,14 +831,36 @@
       return getLocalDateStr(0);
     }
 
+    function getTaskReminderDateStr(t) {
+      if (!t.reminder_at) return null;
+      const iso = t.reminder_at.endsWith("Z") || t.reminder_at.includes("+")
+        ? t.reminder_at
+        : t.reminder_at + "Z";
+      const d = new Date(iso);
+      if (isNaN(d.getTime())) return null;
+      const off = d.getTimezoneOffset() * 60000;
+      return new Date(d.getTime() - off).toISOString().slice(0, 10);
+    }
+
+    function getEarliestTaskDateStr(t) {
+      const dates = [];
+      if (t.due_at) dates.push(t.due_at.slice(0, 10));
+      const remDate = getTaskReminderDateStr(t);
+      if (remDate) dates.push(remDate);
+      if (!dates.length) return null;
+      return dates.sort()[0];
+    }
+
     function isFutureDue(t) {
-      if (!t.due_at) return false;
-      return t.due_at.slice(0, 10) > getLocalTodayStr();
+      const dateStr = getEarliestTaskDateStr(t);
+      if (!dateStr) return false;
+      return dateStr > getLocalTodayStr();
     }
 
     function isOverdue(t) {
-      if (!t.due_at || t.is_done) return false;
-      return t.due_at.slice(0, 10) < getLocalTodayStr();
+      const dateStr = getEarliestTaskDateStr(t);
+      if (!dateStr || t.is_done) return false;
+      return dateStr < getLocalTodayStr();
     }
 
     function isFutureRecurring(t) {
@@ -1005,14 +1027,20 @@
       const idxMap = new Map(order.map((id, i) => [id, i]));
 
       const openTasks = state.tasks
-        .filter((t) => !t.is_done && !isFutureDue(t) && !isTaskFromInactiveCard(t))
+        .filter((t) => {
+          if (t.is_done) return false;
+          if (isTaskFromInactiveCard(t)) return false;
+          const earliest = getEarliestTaskDateStr(t);
+          // Show if EITHER Due Date OR Reminder Date is today or past due
+          return Boolean(earliest && earliest <= todayStr);
+        })
         .sort((a, b) => {
-          const aDue = a.due_at ? a.due_at.slice(0, 10) : null;
-          const bDue = b.due_at ? b.due_at.slice(0, 10) : null;
-          const aRank = aDue && aDue < todayStr ? 0 : (aDue === todayStr ? 1 : 2);
-          const bRank = bDue && bDue < todayStr ? 0 : (bDue === todayStr ? 1 : 2);
+          const aDate = getEarliestTaskDateStr(a);
+          const bDate = getEarliestTaskDateStr(b);
+          const aRank = aDate < todayStr ? 0 : 1;
+          const bRank = bDate < todayStr ? 0 : 1;
           if (aRank !== bRank) return aRank - bRank;
-          if (aRank === 0 && aDue !== bDue) return aDue.localeCompare(bDue);
+          if (aRank === 0 && aDate !== bDate) return aDate.localeCompare(bDate);
           const ia = idxMap.has(a.id) ? idxMap.get(a.id) : 999999;
           const ib = idxMap.has(b.id) ? idxMap.get(b.id) : 999999;
           return ia - ib;
@@ -1023,7 +1051,7 @@
       const tEl = document.getElementById("todayTasksList");
       tEl.innerHTML = openTasks.length
         ? openTasks.map((t) => taskHtml(t, false, false, false)).join("")
-        : `<div class="empty">All caught up! Tap + to capture something.</div>`;
+        : `<div class="empty">Nothing due today! You're all caught up.</div>`;
     }
 
     // ── RENDER: BOARD ─────────────────────────────────────────────
