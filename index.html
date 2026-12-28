@@ -1042,13 +1042,14 @@
       }
       document.getElementById(id).classList.remove("open");
     }
-    function esc(s) {
+   function esc(s) {
+      const amp = String.fromCharCode(38);
       return String(s || "").replace(/[&<>"']/g, (c) => {
-        if (c === "&") return "&";
-        if (c === "<") return "<";
-        if (c === ">") return ">";
-        if (c === '"') return """;
-        return "'";
+        if (c === "&") return amp + "amp;";
+        if (c === "<") return amp + "lt;";
+        if (c === ">") return amp + "gt;";
+        if (c === '"') return amp + "quot;";
+        return amp + "#39;";
       });
     }
     function escAttr(s) { return String(s || "").replace(/'/g, "\\'"); }
