@@ -148,6 +148,7 @@
     }
     .badge.kanban { background: rgba(245, 158, 11, 0.16); color: var(--warning); }
     .badge.done { background: rgba(16, 185, 129, 0.16); color: var(--success); }
+    .badge.overdue { background: rgba(239, 68, 68, 0.18); color: var(--danger); }
 
     .item-row {
       display: flex;
@@ -732,9 +733,25 @@
       return new Date(d.getTime() - off).toISOString().slice(0, 10);
     }
 
+    function isFutureDue(t) {
+      if (!t.due_at) return false;
+      return t.due_at.slice(0, 10) > getLocalTodayStr();
+    }
+
+    function isOverdue(t) {
+      if (!t.due_at || t.is_done) return false;
+      return t.due_at.slice(0, 10) < getLocalTodayStr();
+    }
+
     function isFutureRecurring(t) {
       if (!t.recurrence || !t.due_at) return false;
       return t.due_at.slice(0, 10) > getLocalTodayStr();
+    }
+
+    function isTaskFromInactiveCard(t) {
+      if (!t.parent_card_id) return false;
+      const parent = state.kanban_cards.find((c) => c.id === t.parent_card_id);
+      return Boolean(parent && parent.status !== "this_week");
     }
 
     // ── TASK MANUAL SORT ORDER (saved locally) ────────────────────
@@ -878,9 +895,25 @@
         ? focus.map(cardHtml).join("")
         : `<div class="empty">Nothing In Progress. Move a card from Backlog to get started.</div>`;
 
-      const openTasks = sortTasksList(
-        state.tasks.filter((t) => !t.is_done && !isFutureRecurring(t))
-      ).slice(0, 12);
+      const todayStr = getLocalTodayStr();
+      const order = getTaskOrder();
+      const idxMap = new Map(order.map((id, i) => [id, i]));
+
+      const openTasks = state.tasks
+        .filter((t) => !t.is_done && !isFutureDue(t) && !isTaskFromInactiveCard(t))
+        .sort((a, b) => {
+          const aDue = a.due_at ? a.due_at.slice(0, 10) : null;
+          const bDue = b.due_at ? b.due_at.slice(0, 10) : null;
+          const aRank = aDue && aDue < todayStr ? 0 : (aDue === todayStr ? 1 : 2);
+          const bRank = bDue && bDue < todayStr ? 0 : (bDue === todayStr ? 1 : 2);
+          if (aRank !== bRank) return aRank - bRank;
+          if (aRank === 0 && aDue !== bDue) return aDue.localeCompare(bDue);
+          const ia = idxMap.has(a.id) ? idxMap.get(a.id) : 999999;
+          const ib = idxMap.has(b.id) ? idxMap.get(b.id) : 999999;
+          return ia - ib;
+        })
+        .slice(0, 12);
+
       document.getElementById("todayTaskCount").textContent = openTasks.length;
       const tEl = document.getElementById("todayTasksList");
       tEl.innerHTML = openTasks.length
@@ -957,13 +990,15 @@
       const pName = parent ? parent.pillar : (t.pillar || "");
       const pColor = getLabelColor(pName);
       const future = isFutureRecurring(t);
+      const overdue = isOverdue(t);
       return `
-        <div class="item-row ${t.is_done ? "done" : ""}" style="border-left: 3px solid ${pColor}; ${future ? "opacity:0.6;" : ""}">
+        <div class="item-row ${t.is_done ? "done" : ""}" style="border-left: 3px solid ${overdue ? "var(--danger)" : pColor}; ${future ? "opacity:0.6;" : ""}">
           <input type="checkbox" class="item-check" ${t.is_done ? "checked" : ""}
             onchange="toggleTask('${t.id}', this.checked)" />
           <div class="item-content" onclick="openEditor('task', '${t.id}')">
             <div class="item-title">${esc(t.title)}</div>
             <div class="item-meta">
+              ${overdue ? `<span class="badge overdue">Overdue</span>` : ""}
               ${parent
                 ? `<span class="badge kanban">↗ ${esc(parent.title)}</span>`
                 : `<span class="badge">${esc(t.category)}</span>`}
