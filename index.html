@@ -204,6 +204,73 @@
       overflow: hidden;
     }
 
+    /* 7-Day Review Calendar Strip */
+    .week-strip {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 5px;
+      margin-bottom: 12px;
+    }
+    .day-cell {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 8px 4px;
+      text-align: center;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+    .day-cell.selected {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+    .day-name {
+      font-size: 0.65rem;
+      font-weight: 700;
+      color: var(--muted);
+      text-transform: uppercase;
+    }
+    .day-num {
+      font-size: 0.9rem;
+      font-weight: 700;
+    }
+    .day-count {
+      font-size: 0.7rem;
+      font-weight: 800;
+      min-width: 20px;
+      height: 20px;
+      line-height: 20px;
+      border-radius: 999px;
+      background: var(--surface-2);
+      color: var(--muted);
+    }
+    .day-count.low { background: rgba(16, 185, 129, 0.18); color: var(--success); }
+    .day-count.med { background: rgba(245, 158, 11, 0.2); color: var(--warning); }
+    .day-count.high { background: rgba(239, 68, 68, 0.2); color: var(--danger); }
+
+    .review-card-actions {
+      display: flex;
+      gap: 6px;
+      margin-top: 10px;
+      flex-wrap: wrap;
+    }
+    .mini-btn {
+      padding: 6px 10px;
+      border-radius: 8px;
+      border: none;
+      font-size: 0.76rem;
+      font-weight: 700;
+      cursor: pointer;
+      background: var(--surface-2);
+      color: var(--text);
+    }
+    .mini-btn.primary { background: var(--accent); color: #fff; }
+    .mini-btn.success { background: rgba(16, 185, 129, 0.18); color: var(--success); }
+
     .score-grid {
       display: grid;
       grid-template-columns: 1fr;
@@ -254,7 +321,7 @@
       background: var(--surface);
       border-top: 1px solid var(--border);
       display: grid;
-      grid-template-columns: repeat(4, 1fr);
+      grid-template-columns: repeat(5, 1fr);
       z-index: 25;
       padding-bottom: env(safe-area-inset-bottom);
     }
@@ -262,7 +329,7 @@
       background: none;
       border: none;
       color: var(--muted);
-      font-size: 0.72rem;
+      font-size: 0.68rem;
       font-weight: 600;
       display: flex;
       flex-direction: column;
@@ -272,7 +339,7 @@
       cursor: pointer;
     }
     .nav-btn.active { color: var(--accent); }
-    .nav-icon { font-size: 1.25rem; }
+    .nav-icon { font-size: 1.2rem; }
 
     .modal-backdrop {
       position: fixed;
@@ -465,7 +532,29 @@
       <div id="tasksList"></div>
     </section>
 
-    <!-- TAB 4: VAULT (NOTES & IDEAS) -->
+    <!-- TAB 4: WEEKLY REVIEW -->
+    <section id="tab-review" class="tab-view">
+      <div class="section-title">
+        <span>Next 7 Days (Tomorrow+)</span>
+        <span id="reviewWeekTotal">0 due</span>
+      </div>
+      <div class="week-strip" id="reviewWeekStrip"></div>
+      <div id="reviewDayTasks"></div>
+
+      <div class="section-title" style="margin-top: 20px;">
+        <span>Active Card Check-In</span>
+        <span id="reviewWipBadge">0 / 3</span>
+      </div>
+      <div id="reviewActiveCards"></div>
+
+      <div class="section-title" style="margin-top: 20px;">
+        <span>Pull from Backlog</span>
+        <span id="reviewBacklogCount">0</span>
+      </div>
+      <div id="reviewBacklogCards"></div>
+    </section>
+
+    <!-- TAB 5: VAULT (NOTES & IDEAS) -->
     <section id="tab-vault" class="tab-view">
       <div class="pill-row" id="vaultTypePills">
         <button class="pill active" data-vtype="all" onclick="setVaultType('all')">All</button>
@@ -487,6 +576,9 @@
     </button>
     <button class="nav-btn" data-tab="tasks" onclick="switchTab('tasks')">
       <span class="nav-icon">✅</span><span>Tasks</span>
+    </button>
+    <button class="nav-btn" data-tab="review" onclick="switchTab('review')">
+      <span class="nav-icon">🗓️</span><span>Review</span>
     </button>
     <button class="nav-btn" data-tab="vault" onclick="switchTab('vault')">
       <span class="nav-icon">🗄️</span><span>Vault</span>
@@ -724,13 +816,19 @@
     let boardStage = "this_week";
     let taskCategoryFilter = "All";
     let vaultTypeFilter = "all";
+    let selectedReviewDate = null;
     let editingItem = null;
     let returnToKanbanId = null;
 
-    function getLocalTodayStr() {
+    function getLocalDateStr(offsetDays = 0) {
       const d = new Date();
+      d.setDate(d.getDate() + offsetDays);
       const off = d.getTimezoneOffset() * 60000;
       return new Date(d.getTime() - off).toISOString().slice(0, 10);
+    }
+
+    function getLocalTodayStr() {
+      return getLocalDateStr(0);
     }
 
     function isFutureDue(t) {
@@ -870,6 +968,7 @@
       renderToday();
       renderBoard();
       renderTasks();
+      renderReview();
       renderVault();
     }
 
@@ -881,7 +980,13 @@
       document.querySelectorAll(".nav-btn").forEach((b) =>
         b.classList.toggle("active", b.dataset.tab === tab)
       );
-      const titles = { today: "Today", board: "Board", tasks: "Tasks & Lists", vault: "Vault" };
+      const titles = {
+        today: "Today",
+        board: "Board",
+        tasks: "Tasks & Lists",
+        review: "Weekly Review",
+        vault: "Vault",
+      };
       document.getElementById("headerTitle").textContent = titles[tab];
     }
 
@@ -951,6 +1056,136 @@
           </div>
           ${c.rich_body ? `<div class="rich-preview">${c.rich_body}</div>` : ""}
         </div>`;
+    }
+
+    // ── RENDER: WEEKLY REVIEW (NEXT 7 DAYS, EXCLUDING TODAY) ──────
+    function selectReviewDay(dateStr) {
+      selectedReviewDate = selectedReviewDate === dateStr ? null : dateStr;
+      renderReview();
+    }
+
+    async function moveCardStatus(id, newStatus, e) {
+      if (e) e.stopPropagation();
+      try {
+        await api(`/api/kanban/${id}`, {
+          method: "PATCH",
+          body: JSON.stringify({ status: newStatus }),
+        });
+        await loadAll();
+        const label =
+          newStatus === "done"
+            ? "Moved to Complete"
+            : newStatus === "this_week"
+            ? "Moved to In Progress"
+            : "Moved to Backlog";
+        showToast(label);
+      } catch (err) {
+        showToast("Error moving card");
+      }
+    }
+
+    function renderReview() {
+      const stripEl = document.getElementById("reviewWeekStrip");
+      const dayTasksEl = document.getElementById("reviewDayTasks");
+      if (!stripEl) return;
+
+      const dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+      const days = [];
+      let totalDue = 0;
+
+      for (let i = 1; i <= 7; i++) {
+        const d = new Date();
+        d.setDate(d.getDate() + i);
+        const dateStr = getLocalDateStr(i);
+        const dueTasks = state.tasks.filter(
+          (t) => !t.is_done && t.due_at && t.due_at.slice(0, 10) === dateStr
+        );
+        totalDue += dueTasks.length;
+        days.push({
+          dateStr,
+          dayName: dayNames[d.getDay()],
+          dayNum: d.getDate(),
+          tasks: dueTasks,
+        });
+      }
+
+      document.getElementById("reviewWeekTotal").textContent = `${totalDue} due`;
+
+      if (selectedReviewDate && !days.some((d) => d.dateStr === selectedReviewDate)) {
+        selectedReviewDate = null;
+      }
+
+      stripEl.innerHTML = days
+        .map((d) => {
+          const count = d.tasks.length;
+          const loadCls = count === 0 ? "" : count <= 2 ? "low" : count <= 4 ? "med" : "high";
+          const selCls = selectedReviewDate === d.dateStr ? "selected" : "";
+          return `
+            <div class="day-cell ${selCls}" onclick="selectReviewDay('${d.dateStr}')">
+              <div class="day-name">${d.dayName}</div>
+              <div class="day-num">${d.dayNum}</div>
+              <div class="day-count ${loadCls}">${count}</div>
+            </div>`;
+        })
+        .join("");
+
+      if (selectedReviewDate) {
+        const picked = days.find((d) => d.dateStr === selectedReviewDate);
+        dayTasksEl.innerHTML = picked && picked.tasks.length
+          ? `<div style="font-size:0.78rem; color:var(--muted); margin:0 4px 6px;">Due ${picked.dayName} ${picked.dateStr}: tap a task to reschedule</div>` +
+            picked.tasks.map((t) => taskHtml(t, false, false, false)).join("")
+          : `<div class="card" style="text-align:center; color:var(--muted); font-size:0.86rem;">No tasks due on ${selectedReviewDate}.</div>`;
+      } else {
+        dayTasksEl.innerHTML = `<div class="card" style="text-align:center; color:var(--muted); font-size:0.84rem; padding:10px;">Tap any day above to view or reschedule tasks.</div>`;
+      }
+
+      const wip = Number(state.settings.wip_limit || 3);
+      const activeCards = state.kanban_cards.filter((c) => c.status === "this_week");
+      document.getElementById("reviewWipBadge").textContent = `${activeCards.length} / ${wip}`;
+      document.getElementById("reviewActiveCards").innerHTML = activeCards.length
+        ? activeCards
+            .map((c) => {
+              const linked = state.tasks.filter((t) => t.parent_card_id === c.id);
+              const done = linked.filter((t) => t.is_done).length;
+              const color = getLabelColor(c.pillar);
+              return `
+                <div class="card" onclick="openEditor('kanban', '${c.id}')" style="cursor:pointer; border-left: 4px solid ${color};">
+                  <div class="item-title">${esc(c.title)}</div>
+                  <div class="item-meta">
+                    <span class="badge" style="background:${hexToRgba(color, 0.18)}; color:${color};">${esc(c.pillar)}</span>
+                    ${linked.length ? `<span class="badge kanban">Tasks ${done}/${linked.length}</span>` : ""}
+                  </div>
+                  <div class="review-card-actions">
+                    <button type="button" class="mini-btn success" onclick="moveCardStatus('${c.id}', 'done', event)">✓ Complete</button>
+                    <button type="button" class="mini-btn" onclick="moveCardStatus('${c.id}', 'queue', event)">← Backlog</button>
+                  </div>
+                </div>`;
+            })
+            .join("")
+        : `<div class="empty">No active cards. Pull one from Backlog below!</div>`;
+
+      const backlogCards = state.kanban_cards.filter((c) => c.status === "queue");
+      document.getElementById("reviewBacklogCount").textContent = backlogCards.length;
+      document.getElementById("reviewBacklogCards").innerHTML = backlogCards.length
+        ? backlogCards
+            .map((c) => {
+              const color = getLabelColor(c.pillar);
+              return `
+                <div class="card" onclick="openEditor('kanban', '${c.id}')" style="cursor:pointer; border-left: 4px solid ${color};">
+                  <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                    <div style="min-width:0;">
+                      <div class="item-title">${esc(c.title)}</div>
+                      <div class="item-meta">
+                        <span class="badge" style="background:${hexToRgba(color, 0.18)}; color:${color};">${esc(c.pillar)}</span>
+                        ${c.sprint ? `<span class="badge">${esc(c.sprint)}</span>` : ""}
+                      </div>
+                    </div>
+                    <button type="button" class="mini-btn primary" style="flex-shrink:0;" onclick="moveCardStatus('${c.id}', 'this_week', event)">In Progress →</button>
+                  </div>
+                </div>`;
+            })
+            .join("")
+        : `<div class="empty">Your backlog is empty.</div>`;
     }
 
     // ── RENDER: TASKS ─────────────────────────────────────────────
@@ -1221,7 +1456,7 @@
         document.getElementById("edBody").innerHTML = "";
         document.getElementById("edTaskPillar").value = "";
         document.getElementById("edRecurrence").value = "";
-        document.getElementById("edDue").value = "";
+        document.getElementById("edDue").value = activeTab === "review" && selectedReviewDate ? selectedReviewDate : "";
         document.getElementById("edReminder").value = "";
         document.getElementById("edReminderTime").value = "";
         document.getElementById("edSprint").value = "2027-Q1";
