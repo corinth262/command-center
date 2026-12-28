@@ -452,9 +452,13 @@
     <section id="tab-tasks" class="tab-view">
       <div class="pill-row" id="taskCatPills"></div>
       <div class="card" style="padding: 8px 12px;">
-        <div class="toggle-row" style="padding: 0;">
+        <div class="toggle-row" style="padding: 4px 0;">
           <span>Hide Kanban Tasks</span>
           <input type="checkbox" id="hideKanbanToggle" onchange="renderTasks()" class="item-check" />
+        </div>
+        <div class="toggle-row" style="padding: 4px 0; border-top: 1px solid var(--border);">
+          <span>Show upcoming recurring</span>
+          <input type="checkbox" id="showFutureRecurringToggle" onchange="renderTasks()" class="item-check" />
         </div>
       </div>
       <div id="tasksList"></div>
@@ -519,10 +523,17 @@
       <div id="fields-task">
         <label>Category</label>
         <select id="edTaskCat"></select>
-        <label>Pillar (for Scorecard)</label>
-        <select id="edTaskPillar"></select>
+
+        <label>Link to Kanban Card (Optional — auto-sets Scorecard Pillar)</label>
+        <select id="edParentCard" onchange="syncTaskPillarVisibility()"></select>
+
+        <div id="standalonePillarWrap">
+          <label>Standalone Scorecard Pillar (Optional)</label>
+          <select id="edTaskPillar"></select>
+        </div>
+
         <label>Repeat / Recurrence</label>
-        <select id="edRecurrence">
+        <select id="edRecurrence" onchange="syncRecurrenceFields()">
           <option value="">None (one-time task)</option>
           <option value="daily">Daily</option>
           <option value="weekdays">Weekdays (Mon–Fri)</option>
@@ -530,12 +541,19 @@
           <option value="monthly">Monthly</option>
           <option value="quarterly">Quarterly</option>
         </select>
+
+        <div id="recurringTimeWrap" style="display:none;">
+          <label>Alert Time of Day (no date needed for recurring)</label>
+          <input type="time" id="edReminderTime" />
+        </div>
+
         <label>Due Date (Optional)</label>
         <input type="date" id="edDue" />
-        <label>Reminder Date & Time (Optional)</label>
-        <input type="datetime-local" id="edReminder" />
-        <label>Link to Kanban Card (Optional)</label>
-        <select id="edParentCard"></select>
+
+        <div id="oneOffReminderWrap">
+          <label>Reminder Date & Time (Optional)</label>
+          <input type="datetime-local" id="edReminder" />
+        </div>
       </div>
 
       <!-- Kanban-specific fields -->
@@ -592,9 +610,7 @@
         <h2>2027 Scorecard</h2>
         <button class="icon-btn" onclick="closeModal('scorecardModal')">✕</button>
       </div>
-      <div style="font-size:0.82rem; color:var(--muted); margin-bottom:8px;">
-        Tracks completed tasks/habits and finished Kanban cards logged automatically in D1.
-      </div>
+      <div id="scorecardRuleNote" style="font-size:0.8rem; color:var(--muted); margin-bottom:8px;"></div>
       <div id="scorecardContent"><div class="empty">Loading scorecard...</div></div>
     </div>
   </div>
@@ -642,6 +658,16 @@
       <label>In Progress WIP Limit</label>
       <input type="number" id="setWip" min="1" max="10" />
 
+      <div class="card" style="padding:10px 12px; margin-top:12px;">
+        <div class="toggle-row" style="padding:0;">
+          <span style="font-size:0.86rem; font-weight:600;">Only count Kanban-linked tasks on Scorecard</span>
+          <input type="checkbox" id="setScorecardKanbanOnly" class="item-check" />
+        </div>
+        <div style="font-size:0.74rem; color:var(--muted); margin-top:4px;">
+          When enabled, regular lists (like groceries) are always excluded from Recent Wins and YTD totals.
+        </div>
+      </div>
+
       <label>Kanban Labels & Colors</label>
       <div id="setLabelsContainer"></div>
       <button type="button" class="icon-btn" style="width:100%; margin-top:4px; margin-bottom:6px;" onclick="addSettingsLabelRow()">+ Add Label</button>
@@ -684,6 +710,7 @@
       settings: {
         theme: "auto",
         wip_limit: 3,
+        scorecard_kanban_only: true,
         pillars: ["Career", "Health", "Home", "Family", "Personal"],
         label_colors: { ...DEFAULT_LABEL_COLORS },
         task_categories: ["General", "Habits", "Grocery List", "Packing List", "Errands", "House"],
@@ -701,6 +728,17 @@
     let vaultTypeFilter = "all";
     let editingItem = null;
     let returnToKanbanId = null;
+
+    function getLocalTodayStr() {
+      const d = new Date();
+      const off = d.getTimezoneOffset() * 60000;
+      return new Date(d.getTime() - off).toISOString().slice(0, 10);
+    }
+
+    function isFutureRecurring(t) {
+      if (!t.recurrence || !t.due_at) return false;
+      return t.due_at.slice(0, 10) > getLocalTodayStr();
+    }
 
     // ── TASK MANUAL SORT ORDER (saved locally) ────────────────────
     function getTaskOrder() {
@@ -724,9 +762,11 @@
     }
     function moveTask(id, dir) {
       const hideKanban = document.getElementById("hideKanbanToggle").checked;
+      const showFuture = document.getElementById("showFutureRecurringToggle").checked;
       let visible = state.tasks;
       if (taskCategoryFilter !== "All") visible = visible.filter((t) => t.category === taskCategoryFilter);
       if (hideKanban) visible = visible.filter((t) => !t.parent_card_id);
+      if (!showFuture) visible = visible.filter((t) => !isFutureRecurring(t));
       const openVisible = sortTasksList(visible).filter((t) => !t.is_done);
       const pos = openVisible.findIndex((t) => t.id === id);
       const swapPos = pos + dir;
@@ -746,6 +786,7 @@
 
     // ── LABEL COLOR HELPERS ───────────────────────────────────────
     function getLabelColor(name) {
+      if (!name) return "var(--border)";
       const map = state.settings.label_colors || {};
       return map[name] || DEFAULT_LABEL_COLORS[name] || "#64748b";
     }
@@ -776,7 +817,7 @@
       const t = document.getElementById("toast");
       t.textContent = msg;
       t.classList.add("show");
-      setTimeout(() => t.classList.remove("show"), 2200);
+      setTimeout(() => t.classList.remove("show"), 2400);
     }
 
     async function api(path, opts = {}) {
@@ -796,6 +837,7 @@
           settings: {
             ...state.settings,
             ...loadedSettings,
+            scorecard_kanban_only: loadedSettings.scorecard_kanban_only !== false,
             label_colors: { ...DEFAULT_LABEL_COLORS, ...(loadedSettings.label_colors || {}) },
           },
           kanban_cards: data.kanban_cards || [],
@@ -839,7 +881,9 @@
         ? focus.map(cardHtml).join("")
         : `<div class="empty">Nothing In Progress. Move a card from Backlog to get started.</div>`;
 
-      const openTasks = sortTasksList(state.tasks.filter((t) => !t.is_done)).slice(0, 12);
+      const openTasks = sortTasksList(
+        state.tasks.filter((t) => !t.is_done && !isFutureRecurring(t))
+      ).slice(0, 12);
       document.getElementById("todayTaskCount").textContent = openTasks.length;
       const tEl = document.getElementById("todayTasksList");
       tEl.innerHTML = openTasks.length
@@ -894,9 +938,11 @@
         .join("");
 
       const hideKanban = document.getElementById("hideKanbanToggle").checked;
+      const showFuture = document.getElementById("showFutureRecurringToggle").checked;
       let items = state.tasks;
       if (taskCategoryFilter !== "All") items = items.filter((t) => t.category === taskCategoryFilter);
       if (hideKanban) items = items.filter((t) => !t.parent_card_id);
+      if (!showFuture) items = items.filter((t) => !isFutureRecurring(t));
 
       const sorted = sortTasksList(items);
       const openCount = sorted.filter((t) => !t.is_done).length;
@@ -911,10 +957,11 @@
       const parent = t.parent_card_id
         ? state.kanban_cards.find((c) => c.id === t.parent_card_id)
         : null;
-      const pName = parent ? parent.pillar : (t.pillar || "Personal");
+      const pName = parent ? parent.pillar : (t.pillar || "");
       const pColor = getLabelColor(pName);
+      const future = isFutureRecurring(t);
       return `
-        <div class="item-row ${t.is_done ? "done" : ""}" style="border-left: 3px solid ${pColor};">
+        <div class="item-row ${t.is_done ? "done" : ""}" style="border-left: 3px solid ${pColor}; ${future ? "opacity:0.6;" : ""}">
           <input type="checkbox" class="item-check" ${t.is_done ? "checked" : ""}
             onchange="toggleTask('${t.id}', this.checked)" />
           <div class="item-content" onclick="openEditor('task', '${t.id}')">
@@ -941,8 +988,10 @@
       });
       await loadAll();
       if (checked && res.recycled) {
-        showToast("Logged! Rolled forward for next cycle");
-      } else if (checked) {
+        showToast(res.logged_to_scorecard
+          ? "Logged! Hidden until next cycle"
+          : "Cleared! Hidden until next cycle");
+      } else if (checked && res.logged_to_scorecard) {
         showToast("Logged to Scorecard!");
       }
     }
@@ -979,11 +1028,14 @@
     async function openScorecardModal() {
       document.getElementById("scorecardModal").classList.add("open");
       const container = document.getElementById("scorecardContent");
+      const ruleNote = document.getElementById("scorecardRuleNote");
+      ruleNote.textContent = state.settings.scorecard_kanban_only
+        ? "Counting finished Kanban cards and Kanban-linked tasks only (configurable in Settings)."
+        : "Counting finished Kanban cards, linked tasks, and standalone tasks with a Pillar.";
       container.innerHTML = `<div class="empty">Loading scorecard...</div>`;
       try {
         const data = await api("/api/scorecard");
         const pillars = state.settings.pillars || ["Career", "Health", "Home", "Family", "Personal"];
-
         const countFor = (rows, pillar, type) => {
           const hit = (rows || []).find((r) => r.pillar === pillar && r.item_type === type);
           return hit ? hit.count : 0;
@@ -1016,30 +1068,43 @@
                 </span>
                 <span style="color:var(--muted); margin-left:8px; flex-shrink:0;">${esc(r.pillar)}</span>
               </div>`).join("")
-          : `<div class="empty" style="padding:12px;">Check off a task or complete a card to start tracking!</div>`;
+          : `<div class="empty" style="padding:12px;">Complete a Kanban card or linked task to log your first win!</div>`;
 
         container.innerHTML = `
           <div class="score-grid">${rowsHtml}</div>
           <div class="section-title" style="margin-top:16px;">Recent Wins</div>
           <div>${recentHtml}</div>`;
       } catch (e) {
-        container.innerHTML = `<div class="empty">Could not load scorecard — make sure D1 and Worker updates are deployed.</div>`;
+        container.innerHTML = `<div class="empty">Could not load scorecard — verify Worker is deployed.</div>`;
       }
     }
 
     // ── EDITOR MODAL ──────────────────────────────────────────────
     function populateSelects() {
-      const pillarOpts = (state.settings.pillars || [])
-        .map((c) => `<option value="${escAttr(c)}">${esc(c)}</option>`).join("");
+      const pillarList = state.settings.pillars || [];
+      const pillarOpts = pillarList.map((c) => `<option value="${escAttr(c)}">${esc(c)}</option>`).join("");
       document.getElementById("edTaskCat").innerHTML = (state.settings.task_categories || [])
         .map((c) => `<option value="${escAttr(c)}">${esc(c)}</option>`).join("");
-      document.getElementById("edTaskPillar").innerHTML = pillarOpts;
+      document.getElementById("edTaskPillar").innerHTML =
+        `<option value="">None (Exclude from Scorecard)</option>` + pillarOpts;
       document.getElementById("edPillar").innerHTML = pillarOpts;
       document.getElementById("edNoteCat").innerHTML = (state.settings.vault_categories || [])
         .map((c) => `<option value="${escAttr(c)}">${esc(c)}</option>`).join("");
       document.getElementById("edParentCard").innerHTML =
         `<option value="">— Standalone Task —</option>` +
-        state.kanban_cards.map((c) => `<option value="${c.id}">${esc(c.title)}</option>`).join("");
+        state.kanban_cards.map((c) => `<option value="${c.id}">${esc(c.title)} (${esc(c.pillar)})</option>`).join("");
+    }
+
+    function syncTaskPillarVisibility() {
+      const hasParent = Boolean(document.getElementById("edParentCard").value);
+      const wrap = document.getElementById("standalonePillarWrap");
+      wrap.style.display = (hasParent || state.settings.scorecard_kanban_only) ? "none" : "block";
+    }
+
+    function syncRecurrenceFields() {
+      const isRecurring = Boolean(document.getElementById("edRecurrence").value);
+      document.getElementById("recurringTimeWrap").style.display = isRecurring ? "block" : "none";
+      document.getElementById("oneOffReminderWrap").style.display = isRecurring ? "none" : "block";
     }
 
     function updateEditorFields() {
@@ -1047,6 +1112,10 @@
       document.getElementById("fields-task").style.display = t === "task" ? "block" : "none";
       document.getElementById("fields-kanban").style.display = t === "kanban" ? "block" : "none";
       document.getElementById("fields-note").style.display = t === "note" || t === "idea" ? "block" : "none";
+      if (t === "task") {
+        syncTaskPillarVisibility();
+        syncRecurrenceFields();
+      }
     }
 
     function formatReminder(val) {
@@ -1076,17 +1145,21 @@
           document.getElementById("edTitle").value = item.title;
           document.getElementById("edBody").innerHTML = item.rich_body || "";
           document.getElementById("edTaskCat").value = item.category || "General";
-          document.getElementById("edTaskPillar").value = item.pillar || "Personal";
+          document.getElementById("edTaskPillar").value = item.pillar || "";
           document.getElementById("edRecurrence").value = item.recurrence || "";
           document.getElementById("edDue").value = item.due_at ? item.due_at.slice(0, 10) : "";
-          document.getElementById("edReminder").value = item.reminder_at
-            ? (() => {
-              const d = new Date(item.reminder_at + (item.reminder_at.endsWith("Z") ? "" : "Z"));
-              const off = d.getTimezoneOffset() * 60000;
-              return new Date(d.getTime() - off).toISOString().slice(0, 16);
-            })()
-          : "";
           document.getElementById("edParentCard").value = item.parent_card_id || "";
+
+          if (item.reminder_at) {
+            const d = new Date(item.reminder_at + (item.reminder_at.endsWith("Z") ? "" : "Z"));
+            const off = d.getTimezoneOffset() * 60000;
+            const localIso = new Date(d.getTime() - off).toISOString();
+            document.getElementById("edReminder").value = localIso.slice(0, 16);
+            document.getElementById("edReminderTime").value = localIso.slice(11, 16);
+          } else {
+            document.getElementById("edReminder").value = "";
+            document.getElementById("edReminderTime").value = "";
+          }
         } else if (type === "kanban") {
           const item = state.kanban_cards.find((x) => x.id === id);
           document.getElementById("edTitle").value = item.title;
@@ -1105,9 +1178,11 @@
       } else {
         document.getElementById("edTitle").value = "";
         document.getElementById("edBody").innerHTML = "";
+        document.getElementById("edTaskPillar").value = "";
         document.getElementById("edRecurrence").value = "";
         document.getElementById("edDue").value = "";
         document.getElementById("edReminder").value = "";
+        document.getElementById("edReminderTime").value = "";
         document.getElementById("edParentCard").value = "";
         document.getElementById("edSprint").value = "2027-Q1";
         document.getElementById("edCue").value = "";
@@ -1160,7 +1235,7 @@
         body: JSON.stringify({
           title,
           category: "General",
-          pillar: parentCard ? parentCard.pillar : "Personal",
+          pillar: parentCard ? parentCard.pillar : "",
           reminder_at,
           parent_card_id: editingItem.id,
         }),
@@ -1179,16 +1254,37 @@
 
       try {
         if (type === "task") {
+          const recurrence = document.getElementById("edRecurrence").value;
+          const due_at = document.getElementById("edDue").value || null;
+          let reminder_at = null;
+
+          if (recurrence) {
+            const timeVal = document.getElementById("edReminderTime").value;
+            if (timeVal) {
+              const baseDate = due_at || getLocalTodayStr();
+              reminder_at = new Date(`${baseDate}T${timeVal}`).toISOString().slice(0, 16);
+            }
+          } else {
+            const rawRem = document.getElementById("edReminder").value;
+            reminder_at = rawRem ? new Date(rawRem).toISOString().slice(0, 16) : null;
+          }
+
+          const parent_card_id = document.getElementById("edParentCard").value || null;
+          const parentCard = parent_card_id
+            ? state.kanban_cards.find((c) => c.id === parent_card_id)
+            : null;
+          const pillar = parentCard
+            ? parentCard.pillar
+            : (state.settings.scorecard_kanban_only ? "" : document.getElementById("edTaskPillar").value);
+
           const payload = {
             title, rich_body,
             category: document.getElementById("edTaskCat").value,
-            pillar: document.getElementById("edTaskPillar").value,
-            recurrence: document.getElementById("edRecurrence").value,
-            due_at: document.getElementById("edDue").value || null,
-            reminder_at: document.getElementById("edReminder").value
-              ? new Date(document.getElementById("edReminder").value).toISOString().slice(0, 16)
-              : null,
-            parent_card_id: document.getElementById("edParentCard").value || null,
+            pillar,
+            recurrence,
+            due_at,
+            reminder_at,
+            parent_card_id,
           };
           if (editingItem) await api(`/api/tasks/${editingItem.id}`, { method: "PATCH", body: JSON.stringify(payload) });
           else await api("/api/tasks", { method: "POST", body: JSON.stringify(payload) });
@@ -1276,6 +1372,7 @@
       const s = state.settings;
       document.getElementById("setTheme").value = s.theme || "auto";
       document.getElementById("setWip").value = s.wip_limit || 3;
+      document.getElementById("setScorecardKanbanOnly").checked = s.scorecard_kanban_only !== false;
       document.getElementById("setTaskCats").value = (s.task_categories || []).join(", ");
       document.getElementById("setVaultCats").value = (s.vault_categories || []).join(", ");
       document.getElementById("setArchiveDays").value = s.tier1_archive_days || 14;
@@ -1301,6 +1398,7 @@
       const payload = {
         theme: document.getElementById("setTheme").value,
         wip_limit: Number(document.getElementById("setWip").value || 3),
+        scorecard_kanban_only: document.getElementById("setScorecardKanbanOnly").checked,
         task_categories: splitList("setTaskCats"),
         pillars: pillars.length ? pillars : ["Personal"],
         label_colors,
