@@ -466,6 +466,7 @@
         <label>Link to Kanban Card (Optional)</label>
         <select id="edParentCard"></select>
       </div>
+
       <!-- Kanban-specific fields -->
       <div id="fields-kanban" style="display:none;">
         <label>Column / Status</label>
@@ -489,6 +490,7 @@
             </div>
           </div>
         </div>
+      </div>
 
       <!-- Note/Idea-specific fields -->
       <div id="fields-note" style="display:none;">
@@ -805,7 +807,7 @@
       document.getElementById("fields-note").style.display = t === "note" || t === "idea" ? "block" : "none";
     }
 
-   function formatReminder(val) {
+    function formatReminder(val) {
       if (!val) return "";
       const d = new Date(val);
       if (isNaN(d.getTime())) return val;
@@ -953,6 +955,7 @@
         showToast("Error saving item");
       }
     }
+
     async function deleteItem() {
       if (!editingItem) return;
       const endpoint = editingItem.type === "kanban" ? "kanban" : editingItem.type === "task" ? "tasks" : "notes";
@@ -1030,16 +1033,24 @@
     }
 
     function fmt(cmd) { document.execCommand(cmd, false, null); }
-    function closeModal(id) { document.getElementById(id).classList.remove("open"); }
+    function closeModal(id) {
+      if (id === "editorModal" && returnToKanbanId) {
+        const backToCard = returnToKanbanId;
+        returnToKanbanId = null;
+        openEditor("kanban", backToCard);
+        return;
+      }
+      document.getElementById(id).classList.remove("open");
+    }
     function esc(s) {
       return String(s || "").replace(/[&<>"']/g, (c) => {
-        if (c === "&") return "&amp;";
-        if (c === "<") return "&lt;";
-        if (c === ">") return "&gt;";
-        if (c === '"') return "&quot;";
-        return "&#39;";
-  });
-}
+        if (c === "&") return "&";
+        if (c === "<") return "<";
+        if (c === ">") return ">";
+        if (c === '"') return """;
+        return "'";
+      });
+    }
     function escAttr(s) { return String(s || "").replace(/'/g, "\\'"); }
 
     // Service Worker registration
