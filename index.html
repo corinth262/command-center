@@ -159,9 +159,7 @@
       border-radius: var(--radius);
       margin-bottom: 8px;
     }
-    .item-row.done {
-      opacity: 0.72;
-    }
+    .item-row.done { opacity: 0.72; }
     .item-row.done .item-title {
       text-decoration: line-through;
       color: var(--muted);
@@ -195,10 +193,7 @@
       line-height: 1;
       cursor: pointer;
     }
-    .reorder-btn:disabled {
-      opacity: 0.25;
-      cursor: default;
-    }
+    .reorder-btn:disabled { opacity: 0.25; cursor: default; }
 
     .rich-preview {
       font-size: 0.85rem;
@@ -208,7 +203,30 @@
       overflow: hidden;
     }
 
-    /* Quick Capture FAB */
+    .score-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 8px;
+      margin-top: 8px;
+    }
+    .score-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 12px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+    .score-metrics {
+      display: flex;
+      gap: 10px;
+      font-size: 0.8rem;
+      color: var(--muted);
+      text-align: right;
+    }
+    .score-num { font-weight: 800; color: var(--text); font-size: 0.95rem; }
+
     .fab {
       position: fixed;
       right: 18px;
@@ -226,7 +244,6 @@
       z-index: 30;
     }
 
-    /* Bottom Navigation */
     nav.bottom-nav {
       position: fixed;
       bottom: 0;
@@ -256,7 +273,6 @@
     .nav-btn.active { color: var(--accent); }
     .nav-icon { font-size: 1.25rem; }
 
-    /* Modal / Drawer */
     .modal-backdrop {
       position: fixed;
       inset: 0;
@@ -400,6 +416,7 @@
   <header>
     <h1 id="headerTitle">Today</h1>
     <div class="header-actions">
+      <button class="icon-btn" onclick="openScorecardModal()" title="2027 Scorecard">📊</button>
       <button class="icon-btn" onclick="openSettingsModal()" title="Settings">⚙️</button>
       <button class="icon-btn" onclick="loadAll(true)" title="Sync">↻</button>
     </div>
@@ -502,6 +519,17 @@
       <div id="fields-task">
         <label>Category</label>
         <select id="edTaskCat"></select>
+        <label>Pillar (for Scorecard)</label>
+        <select id="edTaskPillar"></select>
+        <label>Repeat / Recurrence</label>
+        <select id="edRecurrence">
+          <option value="">None (one-time task)</option>
+          <option value="daily">Daily</option>
+          <option value="weekdays">Weekdays (Mon–Fri)</option>
+          <option value="weekly">Weekly</option>
+          <option value="monthly">Monthly</option>
+          <option value="quarterly">Quarterly</option>
+        </select>
         <label>Due Date (Optional)</label>
         <input type="date" id="edDue" />
         <label>Reminder Date & Time (Optional)</label>
@@ -518,8 +546,16 @@
           <option value="this_week">In Progress</option>
           <option value="done">Complete</option>
         </select>
-        <label>Label</label>
+        <label>Label / Pillar</label>
         <select id="edPillar"></select>
+        <label>Sprint / Quarter</label>
+        <select id="edSprint">
+          <option value="2027-Q1">2027-Q1</option>
+          <option value="2027-Q2">2027-Q2</option>
+          <option value="2027-Q3">2027-Q3</option>
+          <option value="2027-Q4">2027-Q4</option>
+          <option value="Ongoing">Ongoing</option>
+        </select>
         <label>Trigger / When-Then Cue</label>
         <input type="text" id="edCue" placeholder="e.g., After morning coffee..." />
         <div id="embeddedTasksBox" style="display:none; margin-top:12px;">
@@ -546,6 +582,20 @@
         <button class="btn btn-secondary" id="convertBtn" style="display:none;" onclick="openConvertModal()">Convert To…</button>
         <button class="btn btn-danger" id="deleteBtn" style="display:none;" onclick="deleteItem()">Archive</button>
       </div>
+    </div>
+  </div>
+
+  <!-- SCORECARD MODAL -->
+  <div class="modal-backdrop" id="scorecardModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h2>2027 Scorecard</h2>
+        <button class="icon-btn" onclick="closeModal('scorecardModal')">✕</button>
+      </div>
+      <div style="font-size:0.82rem; color:var(--muted); margin-bottom:8px;">
+        Tracks completed tasks/habits and finished Kanban cards logged automatically in D1.
+      </div>
+      <div id="scorecardContent"><div class="empty">Loading scorecard...</div></div>
     </div>
   </div>
 
@@ -636,7 +686,7 @@
         wip_limit: 3,
         pillars: ["Career", "Health", "Home", "Family", "Personal"],
         label_colors: { ...DEFAULT_LABEL_COLORS },
-        task_categories: ["General", "Grocery List", "Packing List", "Errands", "House"],
+        task_categories: ["General", "Habits", "Grocery List", "Packing List", "Errands", "House"],
         vault_categories: ["Ideas", "Notes", "Recipes", "Reference"],
         tier1_archive_days: 14,
       },
@@ -654,11 +704,8 @@
 
     // ── TASK MANUAL SORT ORDER (saved locally) ────────────────────
     function getTaskOrder() {
-      try {
-        return JSON.parse(localStorage.getItem("cc_task_order") || "[]");
-      } catch (e) {
-        return [];
-      }
+      try { return JSON.parse(localStorage.getItem("cc_task_order") || "[]"); }
+      catch (e) { return []; }
     }
     function setTaskOrder(orderIds) {
       localStorage.setItem("cc_task_order", JSON.stringify(orderIds));
@@ -667,11 +714,9 @@
       const order = getTaskOrder();
       const idxMap = new Map(order.map((id, i) => [id, i]));
       return [...list].sort((a, b) => {
-        // 1. Checked-off tasks always sink to the bottom
         const aDone = a.is_done ? 1 : 0;
         const bDone = b.is_done ? 1 : 0;
         if (aDone !== bDone) return aDone - bDone;
-        // 2. Manual order within open/done groups
         const ia = idxMap.has(a.id) ? idxMap.get(a.id) : 999999;
         const ib = idxMap.has(b.id) ? idxMap.get(b.id) : 999999;
         return ia - ib;
@@ -704,7 +749,6 @@
       const map = state.settings.label_colors || {};
       return map[name] || DEFAULT_LABEL_COLORS[name] || "#64748b";
     }
-
     function hexToRgba(hex, alpha) {
       const clean = String(hex || "#64748b").replace("#", "");
       if (clean.length !== 6) return `rgba(100,116,139,${alpha})`;
@@ -827,6 +871,7 @@
           <div class="item-title">${esc(c.title)}</div>
           <div class="item-meta">
             <span class="badge" style="background:${labelBg}; color:${labelColor};">${esc(c.pillar)}</span>
+            ${c.sprint ? `<span class="badge">${esc(c.sprint)}</span>` : ""}
             ${linkedCount ? `<span class="badge kanban">Tasks ${doneCount}/${linkedCount}</span>` : ""}
             ${c.trigger_cue ? `<span>⚡ ${esc(c.trigger_cue)}</span>` : ""}
           </div>
@@ -866,14 +911,17 @@
       const parent = t.parent_card_id
         ? state.kanban_cards.find((c) => c.id === t.parent_card_id)
         : null;
+      const pName = parent ? parent.pillar : (t.pillar || "Personal");
+      const pColor = getLabelColor(pName);
       return `
-        <div class="item-row ${t.is_done ? "done" : ""}">
+        <div class="item-row ${t.is_done ? "done" : ""}" style="border-left: 3px solid ${pColor};">
           <input type="checkbox" class="item-check" ${t.is_done ? "checked" : ""}
             onchange="toggleTask('${t.id}', this.checked)" />
           <div class="item-content" onclick="openEditor('task', '${t.id}')">
             <div class="item-title">${esc(t.title)}</div>
             <div class="item-meta">
               <span class="badge">${esc(t.category)}</span>
+              ${t.recurrence ? `<span class="badge done">🔁 ${esc(t.recurrence)}</span>` : ""}
               ${parent ? `<span class="badge kanban">↗ ${esc(parent.title)}</span>` : ""}
               ${t.due_at ? `<span>📅 ${esc(t.due_at.slice(0, 10))}</span>` : ""}
               ${t.reminder_at ? `<span>⏰ ${esc(formatReminder(t.reminder_at))}</span>` : ""}
@@ -887,10 +935,16 @@
         </div>`;
     }
     async function toggleTask(id, checked) {
-      const t = state.tasks.find((x) => x.id === id);
-      if (t) t.is_done = checked ? 1 : 0;
-      renderAll();
-      await api(`/api/tasks/${id}`, { method: "PATCH", body: JSON.stringify({ is_done: checked ? 1 : 0 }) });
+      const res = await api(`/api/tasks/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ is_done: checked ? 1 : 0 }),
+      });
+      await loadAll();
+      if (checked && res.recycled) {
+        showToast("Logged! Rolled forward for next cycle");
+      } else if (checked) {
+        showToast("Logged to Scorecard!");
+      }
     }
 
     // ── RENDER: VAULT ─────────────────────────────────────────────
@@ -921,12 +975,66 @@
         : `<div class="empty">Your vault is empty. Tap + to add a note or idea.</div>`;
     }
 
+    // ── SCORECARD MODAL ───────────────────────────────────────────
+    async function openScorecardModal() {
+      document.getElementById("scorecardModal").classList.add("open");
+      const container = document.getElementById("scorecardContent");
+      container.innerHTML = `<div class="empty">Loading scorecard...</div>`;
+      try {
+        const data = await api("/api/scorecard");
+        const pillars = state.settings.pillars || ["Career", "Health", "Home", "Family", "Personal"];
+
+        const countFor = (rows, pillar, type) => {
+          const hit = (rows || []).find((r) => r.pillar === pillar && r.item_type === type);
+          return hit ? hit.count : 0;
+        };
+
+        const rowsHtml = pillars.map((p) => {
+          const color = getLabelColor(p);
+          const t30 = countFor(data.last_30_days, p, "task");
+          const k30 = countFor(data.last_30_days, p, "kanban");
+          const tYtd = countFor(data.ytd, p, "task");
+          const kYtd = countFor(data.ytd, p, "kanban");
+          return `
+            <div class="score-row" style="border-left: 4px solid ${color};">
+              <div>
+                <div style="font-weight:700; font-size:0.95rem;">${esc(p)}</div>
+                <div style="font-size:0.72rem; color:var(--muted);">30d: ${t30} tasks · ${k30} cards</div>
+              </div>
+              <div class="score-metrics">
+                <div><div class="score-num">${tYtd}</div><div>Tasks YTD</div></div>
+                <div><div class="score-num">${kYtd}</div><div>Cards YTD</div></div>
+              </div>
+            </div>`;
+        }).join("");
+
+        const recentHtml = (data.recent || []).length
+          ? data.recent.map((r) => `
+              <div style="display:flex; justify-content:space-between; font-size:0.8rem; padding:6px 0; border-bottom:1px solid var(--border);">
+                <span style="min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
+                  ${r.item_type === "kanban" ? "📋" : "✅"} ${esc(r.title)}
+                </span>
+                <span style="color:var(--muted); margin-left:8px; flex-shrink:0;">${esc(r.pillar)}</span>
+              </div>`).join("")
+          : `<div class="empty" style="padding:12px;">Check off a task or complete a card to start tracking!</div>`;
+
+        container.innerHTML = `
+          <div class="score-grid">${rowsHtml}</div>
+          <div class="section-title" style="margin-top:16px;">Recent Wins</div>
+          <div>${recentHtml}</div>`;
+      } catch (e) {
+        container.innerHTML = `<div class="empty">Could not load scorecard — make sure D1 and Worker updates are deployed.</div>`;
+      }
+    }
+
     // ── EDITOR MODAL ──────────────────────────────────────────────
     function populateSelects() {
+      const pillarOpts = (state.settings.pillars || [])
+        .map((c) => `<option value="${escAttr(c)}">${esc(c)}</option>`).join("");
       document.getElementById("edTaskCat").innerHTML = (state.settings.task_categories || [])
         .map((c) => `<option value="${escAttr(c)}">${esc(c)}</option>`).join("");
-      document.getElementById("edPillar").innerHTML = (state.settings.pillars || [])
-        .map((c) => `<option value="${escAttr(c)}">${esc(c)}</option>`).join("");
+      document.getElementById("edTaskPillar").innerHTML = pillarOpts;
+      document.getElementById("edPillar").innerHTML = pillarOpts;
       document.getElementById("edNoteCat").innerHTML = (state.settings.vault_categories || [])
         .map((c) => `<option value="${escAttr(c)}">${esc(c)}</option>`).join("");
       document.getElementById("edParentCard").innerHTML =
@@ -968,6 +1076,8 @@
           document.getElementById("edTitle").value = item.title;
           document.getElementById("edBody").innerHTML = item.rich_body || "";
           document.getElementById("edTaskCat").value = item.category || "General";
+          document.getElementById("edTaskPillar").value = item.pillar || "Personal";
+          document.getElementById("edRecurrence").value = item.recurrence || "";
           document.getElementById("edDue").value = item.due_at ? item.due_at.slice(0, 10) : "";
           document.getElementById("edReminder").value = item.reminder_at
             ? (() => {
@@ -983,6 +1093,7 @@
           document.getElementById("edBody").innerHTML = item.rich_body || "";
           document.getElementById("edStatus").value = item.status;
           document.getElementById("edPillar").value = item.pillar;
+          document.getElementById("edSprint").value = item.sprint || "2027-Q1";
           document.getElementById("edCue").value = item.trigger_cue || "";
           renderEmbeddedTasks(id);
         } else {
@@ -994,13 +1105,13 @@
       } else {
         document.getElementById("edTitle").value = "";
         document.getElementById("edBody").innerHTML = "";
+        document.getElementById("edRecurrence").value = "";
         document.getElementById("edDue").value = "";
         document.getElementById("edReminder").value = "";
         document.getElementById("edParentCard").value = "";
+        document.getElementById("edSprint").value = "2027-Q1";
         document.getElementById("edCue").value = "";
-        if (activeTab === "board") {
-          document.getElementById("edStatus").value = boardStage;
-        }
+        if (activeTab === "board") document.getElementById("edStatus").value = boardStage;
         if (activeTab === "tasks" && taskCategoryFilter !== "All") {
           document.getElementById("edTaskCat").value = taskCategoryFilter;
         }
@@ -1022,7 +1133,7 @@
         ? linked
             .map(
               (t) => `<div style="display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--border);${t.is_done ? "opacity:0.7;" : ""}">
-                <input type="checkbox" class="item-check" ${t.is_done ? "checked" : ""} onchange="toggleTask('${t.id}', this.checked); renderEmbeddedTasks('${cardId}');" />
+                <input type="checkbox" class="item-check" ${t.is_done ? "checked" : ""} onchange="toggleTask('${t.id}', this.checked).then(() => renderEmbeddedTasks('${cardId}'));" />
                 <div style="flex:1;min-width:0;cursor:pointer;" onclick="editSubTask('${t.id}', '${cardId}')">
                   <div style="font-size:0.9rem;${t.is_done ? "text-decoration:line-through;color:var(--muted);" : ""}">${esc(t.title)}</div>
                   ${t.reminder_at ? `<div style="font-size:0.74rem;color:var(--muted);">⏰ ${esc(formatReminder(t.reminder_at))}</div>` : ""}
@@ -1040,10 +1151,19 @@
       const remInput = document.getElementById("newSubTaskReminder");
       const title = input.value.trim();
       if (!title) return;
-      const reminder_at = remInput.value || null;
+      const parentCard = state.kanban_cards.find((c) => c.id === editingItem.id);
+      const reminder_at = remInput.value
+        ? new Date(remInput.value).toISOString().slice(0, 16)
+        : null;
       await api("/api/tasks", {
         method: "POST",
-        body: JSON.stringify({ title, category: "General", reminder_at, parent_card_id: editingItem.id }),
+        body: JSON.stringify({
+          title,
+          category: "General",
+          pillar: parentCard ? parentCard.pillar : "Personal",
+          reminder_at,
+          parent_card_id: editingItem.id,
+        }),
       });
       input.value = "";
       remInput.value = "";
@@ -1062,6 +1182,8 @@
           const payload = {
             title, rich_body,
             category: document.getElementById("edTaskCat").value,
+            pillar: document.getElementById("edTaskPillar").value,
+            recurrence: document.getElementById("edRecurrence").value,
             due_at: document.getElementById("edDue").value || null,
             reminder_at: document.getElementById("edReminder").value
               ? new Date(document.getElementById("edReminder").value).toISOString().slice(0, 16)
@@ -1075,6 +1197,7 @@
             title, rich_body,
             status: document.getElementById("edStatus").value,
             pillar: document.getElementById("edPillar").value,
+            sprint: document.getElementById("edSprint").value,
             trigger_cue: document.getElementById("edCue").value,
           };
           if (editingItem) await api(`/api/kanban/${editingItem.id}`, { method: "PATCH", body: JSON.stringify(payload) });
@@ -1091,11 +1214,8 @@
         const backToCard = returnToKanbanId;
         returnToKanbanId = null;
         await loadAll();
-        if (backToCard) {
-          openEditor("kanban", backToCard);
-        } else {
-          closeModal("editorModal");
-        }
+        if (backToCard) openEditor("kanban", backToCard);
+        else closeModal("editorModal");
         showToast("Saved");
       } catch (e) {
         showToast("Error saving item");
@@ -1132,7 +1252,7 @@
       showToast("Converted!");
     }
 
-    // ── SETTINGS MODAL (with Color-Coded Labels Editor) ───────────
+    // ── SETTINGS MODAL ────────────────────────────────────────────
     function renderSettingsLabelsEditor() {
       const container = document.getElementById("setLabelsContainer");
       const labels = state.settings.pillars || [];
@@ -1231,55 +1351,55 @@
       });
     }
     function escAttr(s) { return String(s || "").replace(/'/g, "\\'"); }
-const VAPID_PUBLIC_KEY = "BKq-0CTkJpYZ91bjVN4AmcEouxKUPKznHOsPppM4pvsEaZJQCER-EcV3yvkPsl0Y1J0bv-A11JcWnK5H55r-Zwo";
 
- function urlBase64ToUint8Array(base64String) {
-   const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
-   const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
-   const rawData = atob(base64);
-   return Uint8Array.from([...rawData].map((c) => c.charCodeAt(0)));
- }
+    const VAPID_PUBLIC_KEY = "BKq-0CTkJpYZ91bjVN4AmcEouxKUPKznHOsPppM4pvsEaZJQCER-EcV3yvkPsl0Y1J0bv-A11JcWnK5H55r-Zwo";
 
- async function enablePushNotifications() {
-   try {
-     if (!("serviceWorker" in navigator) || !("PushManager" in window)) {
-       showToast("Push not supported in this browser");
-       return;
-     }
-     const permission = await Notification.requestPermission();
-     if (permission !== "granted") {
-       showToast("Notification permission denied");
-       return;
-     }
-     const reg = await navigator.serviceWorker.ready;
-     const sub = await reg.pushManager.subscribe({
-       userVisibleOnly: true,
-       applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY),
-     });
-     await api("/api/push/subscribe", {
-       method: "POST",
-       body: JSON.stringify(sub.toJSON()),
-     });
-     showToast("Notifications enabled!");
-   } catch (e) {
-     showToast("Error enabling push");
-   }
- }
+    function urlBase64ToUint8Array(base64String) {
+      const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
+      const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
+      const rawData = atob(base64);
+      return Uint8Array.from([...rawData].map((c) => c.charCodeAt(0)));
+    }
 
- async function testPushNotification() {
-   try {
-     await api("/api/push/test", { method: "POST" });
-     showToast("Test notification sent");
-   } catch (e) {
-     showToast("Test failed — enable notifications first");
-   }
- }
-    // Service Worker registration
+    async function enablePushNotifications() {
+      try {
+        if (!("serviceWorker" in navigator) || !("PushManager" in window)) {
+          showToast("Push not supported in this browser");
+          return;
+        }
+        const permission = await Notification.requestPermission();
+        if (permission !== "granted") {
+          showToast("Notification permission denied");
+          return;
+        }
+        const reg = await navigator.serviceWorker.ready;
+        const sub = await reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY),
+        });
+        await api("/api/push/subscribe", {
+          method: "POST",
+          body: JSON.stringify(sub.toJSON()),
+        });
+        showToast("Notifications enabled!");
+      } catch (e) {
+        showToast("Error enabling push");
+      }
+    }
+
+    async function testPushNotification() {
+      try {
+        await api("/api/push/test", { method: "POST" });
+        showToast("Test notification sent");
+      } catch (e) {
+        showToast("Test failed — enable notifications first");
+      }
+    }
+
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("./sw.js").catch(() => {});
     }
 
-    // Handle shortcut URL params
     const params = new URLSearchParams(window.location.search);
     if (params.get("tab")) switchTab(params.get("tab"));
     if (params.get("category")) taskCategoryFilter = params.get("category");
