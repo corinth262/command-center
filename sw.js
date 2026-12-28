@@ -48,3 +48,33 @@ self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   event.waitUntil(clients.openWindow(event.notification.data?.url || "./index.html"));
 });
+
+self.addEventListener("push", (event) => {
+  const data = event.data
+    ? event.data.json()
+    : { title: "Command Center", body: "Task reminder" };
+
+  event.waitUntil(
+    self.registration.showNotification(data.title || "Command Center", {
+      body: data.body || "",
+      icon: "./icon-512.png",
+      badge: "./icon-512.png",
+      data: { url: data.url || "./index.html?tab=tasks" },
+    })
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const targetUrl =
+    (event.notification.data && event.notification.data.url) || "./index.html";
+
+  event.waitUntil(
+    clients.matchAll({ type: "window", includeUncontrolled: true }).then((windowClients) => {
+      for (const client of windowClients) {
+        if ("focus" in client) return client.focus();
+      }
+      return clients.openWindow(targetUrl);
+    })
+  );
+});
