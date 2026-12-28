@@ -1,4 +1,4 @@
-const CACHE_NAME = "command-center-v1";
+const CACHE_NAME = "command-center-v2";
 const ASSETS = ["./", "./index.html", "./manifest.json"];
 
 self.addEventListener("install", (event) => {
@@ -30,23 +30,6 @@ self.addEventListener("fetch", (event) => {
       })
       .catch(() => caches.match(event.request))
   );
-});
-
-self.addEventListener("push", (event) => {
-  const data = event.data ? event.data.json() : { title: "Command Center", body: "You have a reminder." };
-  event.waitUntil(
-    self.registration.showNotification(data.title || "Command Center", {
-      body: data.body || "",
-      icon: "icon-192.png",
-      badge: "icon-192.png",
-      data: { url: data.url || "./index.html" },
-    })
-  );
-});
-
-self.addEventListener("notificationclick", (event) => {
-  event.notification.close();
-  event.waitUntil(clients.openWindow(event.notification.data?.url || "./index.html"));
 });
 
 self.addEventListener("push", (event) => {
