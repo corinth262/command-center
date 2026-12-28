@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#0f172a" id="themeColorMeta" />
   <title>Command Center</title>
   <link rel="manifest" href="./manifest.json" />
-  <link rel="icon" href="./icon-192.png" />
+  <link rel="icon" href="./icon-512.png" />
   <style>
     :root {
       --bg: #f1f5f9;
@@ -996,7 +996,15 @@
 
     function fmt(cmd) { document.execCommand(cmd, false, null); }
     function closeModal(id) { document.getElementById(id).classList.remove("open"); }
-    function esc(s) { return String(s || "").replace(/[&<>"']/g, (c) => ({ "&": "&", "<": "<", ">": ">", '"': """, "'": "'" }[c])); }
+    function esc(s) {
+      return String(s || "").replace(/[&<>"']/g, (c) => {
+        if (c === "&") return "&amp;";
+        if (c === "<") return "&lt;";
+        if (c === ">") return "&gt;";
+        if (c === '"') return "&quot;";
+        return "&#39;";
+  });
+}
     function escAttr(s) { return String(s || "").replace(/'/g, "\\'"); }
 
     // Service Worker registration
