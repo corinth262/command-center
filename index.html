@@ -140,7 +140,7 @@
       display: inline-block;
       font-size: 0.7rem;
       font-weight: 700;
-      padding: 2px 7px;
+      padding: 2px 8px;
       border-radius: 6px;
       background: var(--accent-soft);
       color: var(--accent);
@@ -277,6 +277,23 @@
       font-size: 0.95rem;
       font-family: inherit;
     }
+    input[type="color"] {
+      width: 44px;
+      height: 40px;
+      padding: 2px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--bg);
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .label-editor-row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      margin-bottom: 6px;
+    }
 
     .rte-toolbar {
       display: flex;
@@ -366,7 +383,7 @@
     <!-- TAB 1: TODAY -->
     <section id="tab-today" class="tab-view active">
       <div class="section-title">
-        <span>This Week's Focus</span>
+        <span>In Progress</span>
         <span id="wipBadge">0 / 3</span>
       </div>
       <div id="todayFocusList"></div>
@@ -381,9 +398,9 @@
     <!-- TAB 2: BOARD (KANBAN) -->
     <section id="tab-board" class="tab-view">
       <div class="pill-row" id="boardStagePills">
-        <button class="pill active" data-stage="this_week" onclick="setBoardStage('this_week')">This Week</button>
-        <button class="pill" data-stage="queue" onclick="setBoardStage('queue')">Queue</button>
-        <button class="pill" data-stage="done" onclick="setBoardStage('done')">Done</button>
+        <button class="pill" data-stage="queue" onclick="setBoardStage('queue')">Backlog</button>
+        <button class="pill active" data-stage="this_week" onclick="setBoardStage('this_week')">In Progress</button>
+        <button class="pill" data-stage="done" onclick="setBoardStage('done')">Complete</button>
       </div>
       <div id="boardList"></div>
     </section>
@@ -471,11 +488,11 @@
       <div id="fields-kanban" style="display:none;">
         <label>Column / Status</label>
         <select id="edStatus">
-          <option value="queue">Queue</option>
-          <option value="this_week">This Week</option>
-          <option value="done">Done</option>
+          <option value="queue">Backlog</option>
+          <option value="this_week">In Progress</option>
+          <option value="done">Complete</option>
         </select>
-        <label>Pillar</label>
+        <label>Label</label>
         <select id="edPillar"></select>
         <label>Trigger / When-Then Cue</label>
         <input type="text" id="edCue" placeholder="e.g., After morning coffee..." />
@@ -546,14 +563,15 @@
         <option value="dark">Dark Mode</option>
       </select>
 
-      <label>Weekly WIP Limit (Focus Cards)</label>
+      <label>In Progress WIP Limit</label>
       <input type="number" id="setWip" min="1" max="10" />
+
+      <label>Kanban Labels & Colors</label>
+      <div id="setLabelsContainer"></div>
+      <button type="button" class="icon-btn" style="width:100%; margin-top:4px; margin-bottom:6px;" onclick="addSettingsLabelRow()">+ Add Label</button>
 
       <label>Task Categories (comma-separated)</label>
       <input type="text" id="setTaskCats" />
-
-      <label>Kanban Pillars (comma-separated)</label>
-      <input type="text" id="setPillars" />
 
       <label>Vault Categories (comma-separated)</label>
       <input type="text" id="setVaultCats" />
@@ -576,11 +594,20 @@
   <script>
     const API_BASE = "https://command-center-api.atkins-cory.workers.dev";
 
+    const DEFAULT_LABEL_COLORS = {
+      Career: "#3b82f6",
+      Health: "#10b981",
+      Home: "#f59e0b",
+      Family: "#ec4899",
+      Personal: "#8b5cf6",
+    };
+
     let state = {
       settings: {
         theme: "auto",
         wip_limit: 3,
         pillars: ["Career", "Health", "Home", "Family", "Personal"],
+        label_colors: { ...DEFAULT_LABEL_COLORS },
         task_categories: ["General", "Grocery List", "Packing List", "Errands", "House"],
         vault_categories: ["Ideas", "Notes", "Recipes", "Reference"],
         tier1_archive_days: 14,
@@ -594,8 +621,23 @@
     let boardStage = "this_week";
     let taskCategoryFilter = "All";
     let vaultTypeFilter = "all";
-    let editingItem = null; // { type, id }
+    let editingItem = null;
     let returnToKanbanId = null;
+
+    // ── LABEL COLOR HELPERS ───────────────────────────────────────
+    function getLabelColor(name) {
+      const map = state.settings.label_colors || {};
+      return map[name] || DEFAULT_LABEL_COLORS[name] || "#64748b";
+    }
+
+    function hexToRgba(hex, alpha) {
+      const clean = String(hex || "#64748b").replace("#", "");
+      if (clean.length !== 6) return `rgba(100,116,139,${alpha})`;
+      const r = parseInt(clean.slice(0, 2), 16);
+      const g = parseInt(clean.slice(2, 4), 16);
+      const b = parseInt(clean.slice(4, 6), 16);
+      return `rgba(${r},${g},${b},${alpha})`;
+    }
 
     // ── THEME ─────────────────────────────────────────────────────
     function applyTheme(mode) {
@@ -630,8 +672,13 @@
     async function loadAll(notify = false) {
       try {
         const data = await api("/api/bootstrap");
+        const loadedSettings = data.settings || {};
         state = {
-          settings: { ...state.settings, ...(data.settings || {}) },
+          settings: {
+            ...state.settings,
+            ...loadedSettings,
+            label_colors: { ...DEFAULT_LABEL_COLORS, ...(loadedSettings.label_colors || {}) },
+          },
           kanban_cards: data.kanban_cards || [],
           tasks: data.tasks || [],
           notes: data.notes || [],
@@ -671,7 +718,7 @@
       const fEl = document.getElementById("todayFocusList");
       fEl.innerHTML = focus.length
         ? focus.map(cardHtml).join("")
-        : `<div class="empty">No active focus cards. Pull one into "This Week" from the Board.</div>`;
+        : `<div class="empty">Nothing In Progress. Move a card from Backlog to get started.</div>`;
 
       const openTasks = state.tasks.filter((t) => !t.is_done).slice(0, 12);
       document.getElementById("todayTaskCount").textContent = openTasks.length;
@@ -698,11 +745,13 @@
     function cardHtml(c) {
       const linkedCount = state.tasks.filter((t) => t.parent_card_id === c.id).length;
       const doneCount = state.tasks.filter((t) => t.parent_card_id === c.id && t.is_done).length;
+      const labelColor = getLabelColor(c.pillar);
+      const labelBg = hexToRgba(labelColor, 0.18);
       return `
-        <div class="card" onclick="openEditor('kanban', '${c.id}')" style="cursor:pointer;">
+        <div class="card" onclick="openEditor('kanban', '${c.id}')" style="cursor:pointer; border-left: 4px solid ${labelColor};">
           <div class="item-title">${esc(c.title)}</div>
           <div class="item-meta">
-            <span class="badge">${esc(c.pillar)}</span>
+            <span class="badge" style="background:${labelBg}; color:${labelColor};">${esc(c.pillar)}</span>
             ${linkedCount ? `<span class="badge kanban">Tasks ${doneCount}/${linkedCount}</span>` : ""}
             ${c.trigger_cue ? `<span>⚡ ${esc(c.trigger_cue)}</span>` : ""}
           </div>
@@ -857,6 +906,9 @@
         document.getElementById("edReminder").value = "";
         document.getElementById("edParentCard").value = "";
         document.getElementById("edCue").value = "";
+        if (activeTab === "board") {
+          document.getElementById("edStatus").value = boardStage;
+        }
         if (activeTab === "tasks" && taskCategoryFilter !== "All") {
           document.getElementById("edTaskCat").value = taskCategoryFilter;
         }
@@ -986,26 +1038,58 @@
       showToast("Converted!");
     }
 
-    // ── SETTINGS MODAL ────────────────────────────────────────────
+    // ── SETTINGS MODAL (with Color-Coded Labels Editor) ───────────
+    function renderSettingsLabelsEditor() {
+      const container = document.getElementById("setLabelsContainer");
+      const labels = state.settings.pillars || [];
+      container.innerHTML = "";
+      labels.forEach((name) => addSettingsLabelRow(name, getLabelColor(name)));
+    }
+
+    function addSettingsLabelRow(name = "", color = "#3b82f6") {
+      const container = document.getElementById("setLabelsContainer");
+      const row = document.createElement("div");
+      row.className = "label-editor-row";
+      row.innerHTML = `
+        <input type="color" class="lbl-color" value="${escAttr(color)}" title="Label color" />
+        <input type="text" class="lbl-name" value="${escAttr(name)}" placeholder="Label name" style="flex:1;" />
+        <button type="button" class="icon-btn" onclick="this.parentElement.remove()" title="Remove label">✕</button>
+      `;
+      container.appendChild(row);
+    }
+
     function openSettingsModal() {
       const s = state.settings;
       document.getElementById("setTheme").value = s.theme || "auto";
       document.getElementById("setWip").value = s.wip_limit || 3;
       document.getElementById("setTaskCats").value = (s.task_categories || []).join(", ");
-      document.getElementById("setPillars").value = (s.pillars || []).join(", ");
       document.getElementById("setVaultCats").value = (s.vault_categories || []).join(", ");
       document.getElementById("setArchiveDays").value = s.tier1_archive_days || 14;
+      renderSettingsLabelsEditor();
       document.getElementById("settingsModal").classList.add("open");
     }
 
     async function saveSettings() {
       const splitList = (id) =>
         document.getElementById(id).value.split(",").map((x) => x.trim()).filter(Boolean);
+
+      const pillars = [];
+      const label_colors = {};
+      document.querySelectorAll("#setLabelsContainer .label-editor-row").forEach((row) => {
+        const name = row.querySelector(".lbl-name").value.trim();
+        const color = row.querySelector(".lbl-color").value;
+        if (name) {
+          pillars.push(name);
+          label_colors[name] = color;
+        }
+      });
+
       const payload = {
         theme: document.getElementById("setTheme").value,
         wip_limit: Number(document.getElementById("setWip").value || 3),
         task_categories: splitList("setTaskCats"),
-        pillars: splitList("setPillars"),
+        pillars: pillars.length ? pillars : ["Personal"],
+        label_colors,
         vault_categories: splitList("setVaultCats"),
         tier1_archive_days: Number(document.getElementById("setArchiveDays").value || 14),
       };
@@ -1042,7 +1126,7 @@
       }
       document.getElementById(id).classList.remove("open");
     }
-   function esc(s) {
+    function esc(s) {
       const amp = String.fromCharCode(38);
       return String(s || "").replace(/[&<>"']/g, (c) => {
         if (c === "&") return amp + "amp;";
