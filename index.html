@@ -159,6 +159,9 @@
       border-radius: var(--radius);
       margin-bottom: 8px;
     }
+    .item-row.done {
+      opacity: 0.72;
+    }
     .item-row.done .item-title {
       text-decoration: line-through;
       color: var(--muted);
@@ -173,6 +176,29 @@
     .item-content { flex: 1; min-width: 0; cursor: pointer; }
     .item-title { font-weight: 600; font-size: 0.96rem; margin-bottom: 3px; word-break: break-word; }
     .item-meta { font-size: 0.76rem; color: var(--muted); display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+
+    .reorder-btns {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+    .reorder-btn {
+      background: var(--surface-2);
+      color: var(--text);
+      border: none;
+      border-radius: 6px;
+      width: 28px;
+      height: 24px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      line-height: 1;
+      cursor: pointer;
+    }
+    .reorder-btn:disabled {
+      opacity: 0.25;
+      cursor: default;
+    }
 
     .rich-preview {
       font-size: 0.85rem;
@@ -624,6 +650,53 @@
     let editingItem = null;
     let returnToKanbanId = null;
 
+    // ── TASK MANUAL SORT ORDER (saved locally) ────────────────────
+    function getTaskOrder() {
+      try {
+        return JSON.parse(localStorage.getItem("cc_task_order") || "[]");
+      } catch (e) {
+        return [];
+      }
+    }
+    function setTaskOrder(orderIds) {
+      localStorage.setItem("cc_task_order", JSON.stringify(orderIds));
+    }
+    function sortTasksList(list) {
+      const order = getTaskOrder();
+      const idxMap = new Map(order.map((id, i) => [id, i]));
+      return [...list].sort((a, b) => {
+        // 1. Checked-off tasks always sink to the bottom
+        const aDone = a.is_done ? 1 : 0;
+        const bDone = b.is_done ? 1 : 0;
+        if (aDone !== bDone) return aDone - bDone;
+        // 2. Manual order within open/done groups
+        const ia = idxMap.has(a.id) ? idxMap.get(a.id) : 999999;
+        const ib = idxMap.has(b.id) ? idxMap.get(b.id) : 999999;
+        return ia - ib;
+      });
+    }
+    function moveTask(id, dir) {
+      const hideKanban = document.getElementById("hideKanbanToggle").checked;
+      let visible = state.tasks;
+      if (taskCategoryFilter !== "All") visible = visible.filter((t) => t.category === taskCategoryFilter);
+      if (hideKanban) visible = visible.filter((t) => !t.parent_card_id);
+      const openVisible = sortTasksList(visible).filter((t) => !t.is_done);
+      const pos = openVisible.findIndex((t) => t.id === id);
+      const swapPos = pos + dir;
+      if (pos < 0 || swapPos < 0 || swapPos >= openVisible.length) return;
+
+      const swapId = openVisible[swapPos].id;
+      const allSortedIds = sortTasksList(state.tasks).map((t) => t.id);
+      const aIdx = allSortedIds.indexOf(id);
+      const bIdx = allSortedIds.indexOf(swapId);
+      if (aIdx < 0 || bIdx < 0) return;
+
+      allSortedIds[aIdx] = swapId;
+      allSortedIds[bIdx] = id;
+      setTaskOrder(allSortedIds);
+      renderAll();
+    }
+
     // ── LABEL COLOR HELPERS ───────────────────────────────────────
     function getLabelColor(name) {
       const map = state.settings.label_colors || {};
@@ -720,11 +793,11 @@
         ? focus.map(cardHtml).join("")
         : `<div class="empty">Nothing In Progress. Move a card from Backlog to get started.</div>`;
 
-      const openTasks = state.tasks.filter((t) => !t.is_done).slice(0, 12);
+      const openTasks = sortTasksList(state.tasks.filter((t) => !t.is_done)).slice(0, 12);
       document.getElementById("todayTaskCount").textContent = openTasks.length;
       const tEl = document.getElementById("todayTasksList");
       tEl.innerHTML = openTasks.length
-        ? openTasks.map(taskHtml).join("")
+        ? openTasks.map((t) => taskHtml(t, false, false, false)).join("")
         : `<div class="empty">All caught up! Tap + to capture something.</div>`;
     }
 
@@ -778,11 +851,16 @@
       if (taskCategoryFilter !== "All") items = items.filter((t) => t.category === taskCategoryFilter);
       if (hideKanban) items = items.filter((t) => !t.parent_card_id);
 
-      document.getElementById("tasksList").innerHTML = items.length
-        ? items.map(taskHtml).join("")
+      const sorted = sortTasksList(items);
+      const openCount = sorted.filter((t) => !t.is_done).length;
+
+      document.getElementById("tasksList").innerHTML = sorted.length
+        ? sorted
+            .map((t, idx) => taskHtml(t, !t.is_done, idx > 0, idx < openCount - 1))
+            .join("")
         : `<div class="empty">No tasks match this filter.</div>`;
     }
-    function taskHtml(t) {
+    function taskHtml(t, showReorder = false, canUp = false, canDown = false) {
       const parent = t.parent_card_id
         ? state.kanban_cards.find((c) => c.id === t.parent_card_id)
         : null;
@@ -799,6 +877,11 @@
               ${t.reminder_at ? `<span>⏰ ${esc(formatReminder(t.reminder_at))}</span>` : ""}
             </div>
           </div>
+          ${showReorder ? `
+            <div class="reorder-btns">
+              <button type="button" class="reorder-btn" ${canUp ? "" : "disabled"} onclick="moveTask('${t.id}', -1)" title="Move up">↑</button>
+              <button type="button" class="reorder-btn" ${canDown ? "" : "disabled"} onclick="moveTask('${t.id}', 1)" title="Move down">↓</button>
+            </div>` : ""}
         </div>`;
     }
     async function toggleTask(id, checked) {
@@ -925,12 +1008,12 @@
     function renderEmbeddedTasks(cardId) {
       const box = document.getElementById("embeddedTasksBox");
       box.style.display = "block";
-      const linked = state.tasks.filter((t) => t.parent_card_id === cardId);
+      const linked = sortTasksList(state.tasks.filter((t) => t.parent_card_id === cardId));
       document.getElementById("embeddedTasksList").innerHTML = linked.length
         ? linked
             .map(
-              (t) => `<div style="display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--border);">
-                <input type="checkbox" class="item-check" ${t.is_done ? "checked" : ""} onchange="toggleTask('${t.id}', this.checked)" />
+              (t) => `<div style="display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--border);${t.is_done ? "opacity:0.7;" : ""}">
+                <input type="checkbox" class="item-check" ${t.is_done ? "checked" : ""} onchange="toggleTask('${t.id}', this.checked); renderEmbeddedTasks('${cardId}');" />
                 <div style="flex:1;min-width:0;cursor:pointer;" onclick="editSubTask('${t.id}', '${cardId}')">
                   <div style="font-size:0.9rem;${t.is_done ? "text-decoration:line-through;color:var(--muted);" : ""}">${esc(t.title)}</div>
                   ${t.reminder_at ? `<div style="font-size:0.74rem;color:var(--muted);">⏰ ${esc(formatReminder(t.reminder_at))}</div>` : ""}
