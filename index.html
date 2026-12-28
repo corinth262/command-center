@@ -481,12 +481,14 @@
         <div id="embeddedTasksBox" style="display:none; margin-top:12px;">
           <label>Linked Sub-Tasks</label>
           <div id="embeddedTasksList"></div>
-          <div style="display:flex; gap:6px; margin-top:6px;">
+          <div style="display:flex; flex-direction:column; gap:6px; margin-top:8px; padding:10px; background:var(--bg); border:1px solid var(--border); border-radius:10px;">
             <input type="text" id="newSubTaskTitle" placeholder="Add linked task..." />
-            <button type="button" class="icon-btn" onclick="addSubTask()">Add</button>
+            <div style="display:flex; gap:6px; align-items:center;">
+              <input type="datetime-local" id="newSubTaskReminder" style="flex:1; font-size:0.85rem; padding:8px;" />
+              <button type="button" class="icon-btn" onclick="addSubTask()" style="background:var(--accent); color:#fff; padding:9px 14px;">Add</button>
+            </div>
           </div>
         </div>
-      </div>
 
       <!-- Note/Idea-specific fields -->
       <div id="fields-note" style="display:none;">
@@ -742,6 +744,7 @@
               <span class="badge">${esc(t.category)}</span>
               ${parent ? `<span class="badge kanban">↗ ${esc(parent.title)}</span>` : ""}
               ${t.due_at ? `<span>📅 ${esc(t.due_at.slice(0, 10))}</span>` : ""}
+              ${t.reminder_at ? `<span>⏰ ${esc(formatReminder(t.reminder_at))}</span>` : ""}
             </div>
           </div>
         </div>`;
