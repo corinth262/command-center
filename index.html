@@ -1056,7 +1056,9 @@
             title, rich_body,
             category: document.getElementById("edTaskCat").value,
             due_at: document.getElementById("edDue").value || null,
-            reminder_at: document.getElementById("edReminder").value || null,
+            reminder_at: document.getElementById("edReminder").value
+              ? new Date(document.getElementById("edReminder").value).toISOString().slice(0, 16)
+              : null,
             parent_card_id: document.getElementById("edParentCard").value || null,
           };
           if (editingItem) await api(`/api/tasks/${editingItem.id}`, { method: "PATCH", body: JSON.stringify(payload) });
