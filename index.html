@@ -968,7 +968,13 @@
           document.getElementById("edBody").innerHTML = item.rich_body || "";
           document.getElementById("edTaskCat").value = item.category || "General";
           document.getElementById("edDue").value = item.due_at ? item.due_at.slice(0, 10) : "";
-          document.getElementById("edReminder").value = item.reminder_at ? item.reminder_at.slice(0, 16) : "";
+          document.getElementById("edReminder").value = item.reminder_at
+            ? (() => {
+              const d = new Date(item.reminder_at + (item.reminder_at.endsWith("Z") ? "" : "Z"));
+              const off = d.getTimezoneOffset() * 60000;
+              return new Date(d.getTime() - off).toISOString().slice(0, 16);
+            })()
+          : "";
           document.getElementById("edParentCard").value = item.parent_card_id || "";
         } else if (type === "kanban") {
           const item = state.kanban_cards.find((x) => x.id === id);
