@@ -2329,6 +2329,26 @@
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("./sw.js").catch(() => {});
     }
+    // Keep push subscription silently synced with D1 whenever app opens
+ if ("serviceWorker" in navigator && "PushManager" in window && typeof Notification !== "undefined" && Notification.permission === "granted") {
+   navigator.serviceWorker.ready.then(async (reg) => {
+     try {
+       let sub = await reg.pushManager.getSubscription();
+       if (!sub) {
+         sub = await reg.pushManager.subscribe({
+           userVisibleOnly: true,
+           applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY),
+         });
+       }
+       await api("/api/push/subscribe", {
+         method: "POST",
+         body: JSON.stringify(sub.toJSON()),
+       });
+     } catch (e) {
+       console.warn("Auto-sync push subscription skipped:", e);
+     }
+   });
+ }
 
     const params = new URLSearchParams(window.location.search);
     if (params.get("tab")) switchTab(params.get("tab"));
