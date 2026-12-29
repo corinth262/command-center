@@ -1777,7 +1777,14 @@ function renderCoachOutput(outEl, coach) {
       setVal("wrBad", review.didnt_go_well);
       setVal("wrNext", review.next_week_goals);
       const outEl = document.getElementById("wrCoachOut");
-      if (outEl && review.ai_coaching) outEl.textContent = review.ai_coaching;
+      const cachedCoach = localStorage.getItem(COACH_CACHE_KEY);
+      if (outEl) {
+        if (cachedCoach) {
+          renderCoachOutput(outEl, cachedCoach);
+        } else if (review.ai_coaching) {
+          renderCoachOutput(outEl, review.ai_coaching);
+        }
+      }
       weeklyReviewLoaded = true;
     }
 
