@@ -1664,7 +1664,7 @@
     if (outEl) outEl.textContent = `Error: ${err.message}`;
   }
 });
-    document.addEventListener("click", async (e) => {
+  document.addEventListener("click", async (e) => {
   if (e.target?.id !== "wrSaveBtn") return;
   const outEl = document.getElementById("wrCoachOut");
   const entry = {
@@ -1677,6 +1677,21 @@
     ai_coaching: outEl?.textContent || "",
     updated_at: new Date().toISOString()
   };
+  localStorage.setItem("cc_weekly_review_latest", JSON.stringify(entry));
+  if (outEl) outEl.textContent = `Saving (${entry.week_key})...`;
+  try {
+    const res = await fetch(`${API_BASE}/api/weekly-review`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(entry)
+    });
+    const data = await res.json();
+    if (!res.ok || !data.ok) throw new Error(data.error || "Save failed");
+    if (outEl) outEl.textContent = `Saved to D1 (${entry.week_key}).`;
+  } catch (err) {
+    if (outEl) outEl.textContent = `Saved locally; D1 error: ${err.message}`;
+  }
+});
   localStorage.setItem("cc_weekly_review_latest", JSON.stringify(entry));
   if (outEl) outEl.textContent = `Saved locally (${entry.week_key}).`;
 });
