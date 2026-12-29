@@ -88,6 +88,7 @@
 
     .tab-view { display: none; }
     .tab-view.active { display: block; }
+    #tab-board { min-height: 60vh; touch-action: pan-y; }
 
     .card {
       background: var(--surface);
@@ -509,6 +510,13 @@
       font-size: 0.9rem;
     }
 
+    .swipe-hint {
+      text-align: center;
+      font-size: 0.72rem;
+      color: var(--muted);
+      margin: -2px 0 10px;
+    }
+
     .toast {
       position: fixed;
       top: 70px;
@@ -563,6 +571,7 @@
         <button class="pill active" data-stage="this_week" onclick="setBoardStage('this_week')">In Progress</button>
         <button class="pill" data-stage="done" onclick="setBoardStage('done')">Complete</button>
       </div>
+      <div class="swipe-hint">← Swipe left / right to switch columns →</div>
       <div id="boardList"></div>
     </section>
 
@@ -572,7 +581,7 @@
       <div class="card" style="padding: 8px 12px;">
         <div class="toggle-row" style="padding: 4px 0;">
           <span>Hide Kanban Tasks</span>
-          <input type="checkbox" id="hideKanbanToggle" onchange="renderTasks()" class="item-check" />
+          <input type="checkbox" id="hideKanbanToggle" checked onchange="renderTasks()" class="item-check" />
         </div>
         <div class="toggle-row" style="padding: 4px 0; border-top: 1px solid var(--border);">
           <span>Show upcoming recurring</span>
@@ -748,19 +757,26 @@
             </div>
           </div>
         </div>
+        <div id="embeddedNotesBox" style="display:none; margin-top:12px;">
+          <label>Linked Notes</label>
+          <div id="embeddedNotesList"></div>
+        </div>
       </div>
 
       <!-- Note/Idea-specific fields -->
       <div id="fields-note" style="display:none;">
         <label>Vault Category</label>
         <select id="edNoteCat"></select>
+        <label>Linked Kanban Card (Optional)</label>
+        <select id="edNoteKanban" onchange="syncOpenKanbanBtn()"></select>
+        <button type="button" class="btn btn-secondary" id="openLinkedKanbanBtn" style="display:none; width:100%; margin-top:8px;" onclick="openLinkedKanbanFromNote()">↗ Open Linked Kanban Card</button>
       </div>
 
       <div class="btn-row">
-        <button class="btn btn-primary" onclick="saveItem()">Save</button>
-        <button class="btn btn-secondary" id="skipBtn" style="display:none;" onclick="skipRecurringTask()">Skip</button>
-        <button class="btn btn-secondary" id="convertBtn" style="display:none;" onclick="openConvertModal()">Convert To…</button>
         <button class="btn btn-danger" id="deleteBtn" style="display:none;" onclick="deleteItem()">Archive</button>
+        <button class="btn btn-secondary" id="convertBtn" style="display:none;" onclick="openConvertModal()">Convert To…</button>
+        <button class="btn btn-secondary" id="skipBtn" style="display:none;" onclick="skipRecurringTask()">Skip</button>
+        <button class="btn btn-primary" onclick="saveItem()">Save</button>
       </div>
     </div>
   </div>
@@ -847,8 +863,8 @@
       <textarea id="mNotes" rows="3" placeholder="Torque specs checked, receipt #, observations..."></textarea>
 
       <div class="btn-row">
-        <button class="btn btn-primary" onclick="saveMaintLog()">Save Log</button>
         <button class="btn btn-danger" id="mDeleteBtn" style="display:none;" onclick="deleteMaintLog()">Delete</button>
+        <button class="btn btn-primary" onclick="saveMaintLog()">Save Log</button>
       </div>
     </div>
   </div>
@@ -956,6 +972,8 @@
       Personal: "#8b5cf6",
     };
 
+    const BOARD_STAGES = ["queue", "this_week", "done"];
+
     let state = {
       settings: {
         theme: "auto",
@@ -1015,6 +1033,22 @@
       return dates.sort()[0];
     }
 
+    function getEarliestCardDateStr(card) {
+      const linkedOpen = state.tasks.filter((t) => t.parent_card_id === card.id && !t.is_done);
+      const dates = linkedOpen.map(getEarliestTaskDateStr).filter(Boolean);
+      if (!dates.length) return null;
+      return dates.sort()[0];
+    }
+
+    function sortCardsByDate(cards) {
+      return [...cards].sort((a, b) => {
+        const aDate = getEarliestCardDateStr(a) || "9999-12-31";
+        const bDate = getEarliestCardDateStr(b) || "9999-12-31";
+        if (aDate !== bDate) return aDate.localeCompare(bDate);
+        return (a.title || "").localeCompare(b.title || "");
+      });
+    }
+
     function isOverdue(t) {
       const dateStr = getEarliestTaskDateStr(t);
       if (!dateStr || t.is_done) return false;
@@ -1032,47 +1066,16 @@
       return Boolean(parent && parent.status !== "this_week");
     }
 
-    function getTaskOrder() {
-      try { return JSON.parse(localStorage.getItem("cc_task_order") || "[]"); }
-      catch (e) { return []; }
-    }
-    function setTaskOrder(orderIds) {
-      localStorage.setItem("cc_task_order", JSON.stringify(orderIds));
-    }
     function sortTasksList(list) {
-      const order = getTaskOrder();
-      const idxMap = new Map(order.map((id, i) => [id, i]));
       return [...list].sort((a, b) => {
         const aDone = a.is_done ? 1 : 0;
         const bDone = b.is_done ? 1 : 0;
         if (aDone !== bDone) return aDone - bDone;
-        const ia = idxMap.has(a.id) ? idxMap.get(a.id) : 999999;
-        const ib = idxMap.has(b.id) ? idxMap.get(b.id) : 999999;
-        return ia - ib;
+        const aDate = getEarliestTaskDateStr(a) || "9999-12-31";
+        const bDate = getEarliestTaskDateStr(b) || "9999-12-31";
+        if (aDate !== bDate) return aDate.localeCompare(bDate);
+        return (a.title || "").localeCompare(b.title || "");
       });
-    }
-    function moveTask(id, dir) {
-      const hideKanban = document.getElementById("hideKanbanToggle").checked;
-      const showFuture = document.getElementById("showFutureRecurringToggle").checked;
-      let visible = state.tasks;
-      if (taskCategoryFilter !== "All") visible = visible.filter((t) => t.category === taskCategoryFilter);
-      if (hideKanban) visible = visible.filter((t) => !t.parent_card_id);
-      if (!showFuture) visible = visible.filter((t) => !isFutureRecurring(t));
-      const openVisible = sortTasksList(visible).filter((t) => !t.is_done);
-      const pos = openVisible.findIndex((t) => t.id === id);
-      const swapPos = pos + dir;
-      if (pos < 0 || swapPos < 0 || swapPos >= openVisible.length) return;
-
-      const swapId = openVisible[swapPos].id;
-      const allSortedIds = sortTasksList(state.tasks).map((t) => t.id);
-      const aIdx = allSortedIds.indexOf(id);
-      const bIdx = allSortedIds.indexOf(swapId);
-      if (aIdx < 0 || bIdx < 0) return;
-
-      allSortedIds[aIdx] = swapId;
-      allSortedIds[bIdx] = id;
-      setTaskOrder(allSortedIds);
-      renderAll();
     }
 
     function getLabelColor(name) {
@@ -1185,6 +1188,30 @@
       };
       document.getElementById("headerTitle").textContent = titles[tab];
     }
+
+    // ── BOARD SWIPE SUPPORT ───────────────────────────────────────
+    (function setupBoardSwipe() {
+      const boardEl = document.getElementById("tab-board");
+      let startX = 0;
+      let startY = 0;
+      boardEl.addEventListener("touchstart", (e) => {
+        if (!e.touches.length) return;
+        startX = e.touches[0].clientX;
+        startY = e.touches[0].clientY;
+      }, { passive: true });
+      boardEl.addEventListener("touchend", (e) => {
+        if (!e.changedTouches.length) return;
+        const dx = e.changedTouches[0].clientX - startX;
+        const dy = e.changedTouches[0].clientY - startY;
+        if (Math.abs(dx) < 50 || Math.abs(dx) < Math.abs(dy) * 1.2) return;
+        const idx = BOARD_STAGES.indexOf(boardStage);
+        if (dx > 0 && idx > 0) {
+          setBoardStage(BOARD_STAGES[idx - 1]);
+        } else if (dx < 0 && idx < BOARD_STAGES.length - 1) {
+          setBoardStage(BOARD_STAGES[idx + 1]);
+        }
+      }, { passive: true });
+    })();
 
     // ── RENDER: VEHICLES ──────────────────────────────────────────
     function selectVehicle(id) {
@@ -1439,7 +1466,7 @@
     // ── RENDER: TODAY ─────────────────────────────────────────────
     function renderToday() {
       const wip = Number(state.settings.wip_limit || 3);
-      const focus = state.kanban_cards.filter((c) => c.status === "this_week");
+      const focus = sortCardsByDate(state.kanban_cards.filter((c) => c.status === "this_week"));
       document.getElementById("wipBadge").textContent = `${focus.length} / ${wip}`;
       const fEl = document.getElementById("todayFocusList");
       fEl.innerHTML = focus.length
@@ -1447,33 +1474,19 @@
         : `<div class="empty">Nothing In Progress. Move a card from Backlog to get started.</div>`;
 
       const todayStr = getLocalTodayStr();
-      const order = getTaskOrder();
-      const idxMap = new Map(order.map((id, i) => [id, i]));
-
-      const openTasks = state.tasks
-        .filter((t) => {
+      const openTasks = sortTasksList(
+        state.tasks.filter((t) => {
           if (t.is_done) return false;
           if (isTaskFromInactiveCard(t)) return false;
           const earliest = getEarliestTaskDateStr(t);
           return Boolean(earliest && earliest <= todayStr);
         })
-        .sort((a, b) => {
-          const aDate = getEarliestTaskDateStr(a);
-          const bDate = getEarliestTaskDateStr(b);
-          const aRank = aDate < todayStr ? 0 : 1;
-          const bRank = bDate < todayStr ? 0 : 1;
-          if (aRank !== bRank) return aRank - bRank;
-          if (aRank === 0 && aDate !== bDate) return aDate.localeCompare(bDate);
-          const ia = idxMap.has(a.id) ? idxMap.get(a.id) : 999999;
-          const ib = idxMap.has(b.id) ? idxMap.get(b.id) : 999999;
-          return ia - ib;
-        })
-        .slice(0, 12);
+      ).slice(0, 12);
 
       document.getElementById("todayTaskCount").textContent = openTasks.length;
       const tEl = document.getElementById("todayTasksList");
       tEl.innerHTML = openTasks.length
-        ? openTasks.map((t) => taskHtml(t, false, false, false)).join("")
+        ? openTasks.map((t) => taskHtml(t)).join("")
         : `<div class="empty">Nothing due today! You're all caught up.</div>`;
     }
 
@@ -1486,7 +1499,7 @@
       renderBoard();
     }
     function renderBoard() {
-      const cards = state.kanban_cards.filter((c) => c.status === boardStage);
+      const cards = sortCardsByDate(state.kanban_cards.filter((c) => c.status === boardStage));
       document.getElementById("boardList").innerHTML = cards.length
         ? cards.map(cardHtml).join("")
         : `<div class="empty">No cards in this column.</div>`;
@@ -1494,6 +1507,8 @@
     function cardHtml(c) {
       const linkedCount = state.tasks.filter((t) => t.parent_card_id === c.id).length;
       const doneCount = state.tasks.filter((t) => t.parent_card_id === c.id && t.is_done).length;
+      const noteCount = state.notes.filter((n) => n.parent_card_id === c.id).length;
+      const nextDate = getEarliestCardDateStr(c);
       const labelColor = getLabelColor(c.pillar);
       const labelBg = hexToRgba(labelColor, 0.18);
       return `
@@ -1503,6 +1518,8 @@
             <span class="badge" style="background:${labelBg}; color:${labelColor};">${esc(c.pillar)}</span>
             ${c.sprint ? `<span class="badge">${esc(c.sprint)}</span>` : ""}
             ${linkedCount ? `<span class="badge kanban">Tasks ${doneCount}/${linkedCount}</span>` : ""}
+            ${noteCount ? `<span class="badge done">📝 ${noteCount}</span>` : ""}
+            ${nextDate ? `<span>📅 ${esc(nextDate)}</span>` : ""}
             ${c.trigger_cue ? `<span>⚡ ${esc(c.trigger_cue)}</span>` : ""}
           </div>
           ${c.rich_body ? `<div class="rich-preview">${c.rich_body}</div>` : ""}
@@ -1548,8 +1565,10 @@
         const d = new Date();
         d.setDate(d.getDate() + i);
         const dateStr = getLocalDateStr(i);
-        const dueTasks = state.tasks.filter(
-          (t) => !t.is_done && t.due_at && t.due_at.slice(0, 10) === dateStr
+        const dueTasks = sortTasksList(
+          state.tasks.filter(
+            (t) => !t.is_done && getEarliestTaskDateStr(t) === dateStr
+          )
         );
         totalDue += dueTasks.length;
         days.push({
@@ -1584,14 +1603,14 @@
         const picked = days.find((d) => d.dateStr === selectedReviewDate);
         dayTasksEl.innerHTML = picked && picked.tasks.length
           ? `<div style="font-size:0.78rem; color:var(--muted); margin:0 4px 6px;">Due ${picked.dayName} ${picked.dateStr}: tap a task to reschedule</div>` +
-            picked.tasks.map((t) => taskHtml(t, false, false, false)).join("")
+            picked.tasks.map((t) => taskHtml(t)).join("")
           : `<div class="card" style="text-align:center; color:var(--muted); font-size:0.86rem;">No tasks due on ${selectedReviewDate}.</div>`;
       } else {
         dayTasksEl.innerHTML = `<div class="card" style="text-align:center; color:var(--muted); font-size:0.84rem; padding:10px;">Tap any day above to view or reschedule tasks.</div>`;
       }
 
       const wip = Number(state.settings.wip_limit || 3);
-      const activeCards = state.kanban_cards.filter((c) => c.status === "this_week");
+      const activeCards = sortCardsByDate(state.kanban_cards.filter((c) => c.status === "this_week"));
       document.getElementById("reviewWipBadge").textContent = `${activeCards.length} / ${wip}`;
       document.getElementById("reviewActiveCards").innerHTML = activeCards.length
         ? activeCards
@@ -1615,7 +1634,7 @@
             .join("")
         : `<div class="empty">No active cards. Pull one from Backlog below!</div>`;
 
-      const backlogCards = state.kanban_cards.filter((c) => c.status === "queue");
+      const backlogCards = sortCardsByDate(state.kanban_cards.filter((c) => c.status === "queue"));
       document.getElementById("reviewBacklogCount").textContent = backlogCards.length;
       document.getElementById("reviewBacklogCards").innerHTML = backlogCards.length
         ? backlogCards
@@ -1661,15 +1680,12 @@
       if (!showFuture) items = items.filter((t) => !isFutureRecurring(t));
 
       const sorted = sortTasksList(items);
-      const openCount = sorted.filter((t) => !t.is_done).length;
 
       document.getElementById("tasksList").innerHTML = sorted.length
-        ? sorted
-            .map((t, idx) => taskHtml(t, !t.is_done, idx > 0, idx < openCount - 1))
-            .join("")
+        ? sorted.map((t) => taskHtml(t)).join("")
         : `<div class="empty">No tasks match this filter.</div>`;
     }
-    function taskHtml(t, showReorder = false, canUp = false, canDown = false) {
+    function taskHtml(t) {
       const parent = t.parent_card_id
         ? state.kanban_cards.find((c) => c.id === t.parent_card_id)
         : null;
@@ -1693,11 +1709,6 @@
               ${t.reminder_at ? `<span>⏰ ${esc(formatReminder(t.reminder_at))}</span>` : ""}
             </div>
           </div>
-          ${showReorder ? `
-            <div class="reorder-btns">
-              <button type="button" class="reorder-btn" ${canUp ? "" : "disabled"} onclick="moveTask('${t.id}', -1)" title="Move up">↑</button>
-              <button type="button" class="reorder-btn" ${canDown ? "" : "disabled"} onclick="moveTask('${t.id}', 1)" title="Move down">↓</button>
-            </div>` : ""}
         </div>`;
     }
     async function toggleTask(id, checked) {
@@ -1728,17 +1739,21 @@
       if (vaultTypeFilter !== "all") items = items.filter((n) => n.note_type === vaultTypeFilter);
       document.getElementById("vaultList").innerHTML = items.length
         ? items
-            .map(
-              (n) => `
+            .map((n) => {
+              const parent = n.parent_card_id
+                ? state.kanban_cards.find((c) => c.id === n.parent_card_id)
+                : null;
+              return `
           <div class="card" onclick="openEditor('${n.note_type}', '${n.id}')" style="cursor:pointer;">
             <div class="item-title">${esc(n.title)}</div>
             <div class="item-meta">
               <span class="badge">${esc(n.note_type === "idea" ? "Idea" : "Note")}</span>
               <span class="badge done">${esc(n.category)}</span>
+              ${parent ? `<span class="badge kanban">↗ ${esc(parent.title)}</span>` : ""}
             </div>
             ${n.rich_body ? `<div class="rich-preview">${n.rich_body}</div>` : ""}
-          </div>`
-            )
+          </div>`;
+            })
             .join("")
         : `<div class="empty">Your vault is empty. Tap + to add a note or idea.</div>`;
     }
@@ -1817,6 +1832,23 @@
       document.getElementById("edPillar").innerHTML = pillarOpts;
       document.getElementById("edNoteCat").innerHTML = (state.settings.vault_categories || [])
         .map((c) => `<option value="${escAttr(c)}">${esc(c)}</option>`).join("");
+      document.getElementById("edNoteKanban").innerHTML =
+        `<option value="">None</option>` +
+        state.kanban_cards
+          .map((c) => `<option value="${escAttr(c.id)}">${esc(c.title)} (${esc(c.pillar)})</option>`)
+          .join("");
+    }
+
+    function syncOpenKanbanBtn() {
+      const cardId = document.getElementById("edNoteKanban").value;
+      document.getElementById("openLinkedKanbanBtn").style.display = cardId ? "block" : "none";
+    }
+
+    function openLinkedKanbanFromNote() {
+      const cardId = document.getElementById("edNoteKanban").value;
+      if (!cardId) return;
+      returnToKanbanId = null;
+      openEditor("kanban", cardId);
     }
 
     function syncTaskPillarVisibility() {
@@ -1841,6 +1873,9 @@
         syncTaskPillarVisibility();
         syncRecurrenceFields();
       }
+      if (t === "note" || t === "idea") {
+        syncOpenKanbanBtn();
+      }
     }
 
     function formatReminder(val) {
@@ -1858,7 +1893,7 @@
       document.getElementById("edType").value = defaultType;
       document.getElementById("edType").disabled = Boolean(id);
       document.getElementById("editorHeading").textContent = id
-        ? (returnToKanbanId ? "Edit Linked Task" : "Edit Item")
+        ? (returnToKanbanId ? "Edit Linked Item" : "Edit Item")
         : "Quick Capture";
       const isEditingRecurringTask = Boolean(
         id && type === "task" && state.tasks.find((x) => x.id === id)?.recurrence
@@ -1867,6 +1902,7 @@
       document.getElementById("convertBtn").style.display = id ? "inline-block" : "none";
       document.getElementById("deleteBtn").style.display = id ? "inline-block" : "none";
       document.getElementById("embeddedTasksBox").style.display = "none";
+      document.getElementById("embeddedNotesBox").style.display = "none";
 
       if (id) {
         if (type === "task") {
@@ -1900,11 +1936,13 @@
           document.getElementById("edSprint").value = item.sprint || "2027-Q1";
           document.getElementById("edCue").value = item.trigger_cue || "";
           renderEmbeddedTasks(id);
+          renderEmbeddedNotes(id);
         } else {
           const item = state.notes.find((x) => x.id === id);
           document.getElementById("edTitle").value = item.title;
           document.getElementById("edBody").innerHTML = item.rich_body || "";
           document.getElementById("edNoteCat").value = item.category || "Notes";
+          document.getElementById("edNoteKanban").value = item.parent_card_id || "";
         }
       } else {
         document.getElementById("edTitle").value = "";
@@ -1916,6 +1954,7 @@
         document.getElementById("edReminderTime").value = "";
         document.getElementById("edSprint").value = "2027-Q1";
         document.getElementById("edCue").value = "";
+        document.getElementById("edNoteKanban").value = "";
         if (activeTab === "board") document.getElementById("edStatus").value = boardStage;
         if (activeTab === "tasks" && taskCategoryFilter !== "All") {
           document.getElementById("edTaskTarget").value = `cat:${taskCategoryFilter}`;
@@ -1930,6 +1969,11 @@
       openEditor("task", taskId);
     }
 
+    function editLinkedNote(noteId, noteType, parentCardId) {
+      returnToKanbanId = parentCardId;
+      openEditor(noteType || "note", noteId);
+    }
+
     function renderEmbeddedTasks(cardId) {
       const box = document.getElementById("embeddedTasksBox");
       box.style.display = "block";
@@ -1941,13 +1985,33 @@
                 <input type="checkbox" class="item-check" ${t.is_done ? "checked" : ""} onchange="toggleTask('${t.id}', this.checked).then(() => renderEmbeddedTasks('${cardId}'));" />
                 <div style="flex:1;min-width:0;cursor:pointer;" onclick="editSubTask('${t.id}', '${cardId}')">
                   <div style="font-size:0.9rem;${t.is_done ? "text-decoration:line-through;color:var(--muted);" : ""}">${esc(t.title)}</div>
-                  ${t.reminder_at ? `<div style="font-size:0.74rem;color:var(--muted);">⏰ ${esc(formatReminder(t.reminder_at))}</div>` : ""}
+                  ${t.due_at ? `<span style="font-size:0.74rem;color:var(--muted);margin-right:6px;">📅 ${esc(t.due_at.slice(0, 10))}</span>` : ""}
+                  ${t.reminder_at ? `<span style="font-size:0.74rem;color:var(--muted);">⏰ ${esc(formatReminder(t.reminder_at))}</span>` : ""}
                 </div>
                 <button type="button" class="icon-btn" style="padding:5px 8px;font-size:0.8rem;" onclick="editSubTask('${t.id}', '${cardId}')" title="Edit task">✎</button>
               </div>`
             )
             .join("")
         : `<div style="font-size:0.82rem;color:var(--muted);padding:4px 0;">No linked tasks yet.</div>`;
+    }
+
+    function renderEmbeddedNotes(cardId) {
+      const box = document.getElementById("embeddedNotesBox");
+      box.style.display = "block";
+      const linked = state.notes.filter((n) => n.parent_card_id === cardId);
+      document.getElementById("embeddedNotesList").innerHTML = linked.length
+        ? linked
+            .map(
+              (n) => `<div style="display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--border);cursor:pointer;" onclick="editLinkedNote('${n.id}', '${n.note_type}', '${cardId}')">
+                <div style="flex:1;min-width:0;">
+                  <div style="font-size:0.9rem;">📝 ${esc(n.title)}</div>
+                  <div style="font-size:0.74rem;color:var(--muted);">${esc(n.category)}</div>
+                </div>
+                <button type="button" class="icon-btn" style="padding:5px 8px;font-size:0.8rem;">Open →</button>
+              </div>`
+            )
+            .join("")
+        : `<div style="font-size:0.82rem;color:var(--muted);padding:4px 0;">No linked notes yet. Link any note in Vault to this card.</div>`;
     }
 
     async function addSubTask() {
@@ -2040,6 +2104,7 @@
             title, rich_body,
             note_type: type === "idea" ? "idea" : "note",
             category: document.getElementById("edNoteCat").value,
+            parent_card_id: document.getElementById("edNoteKanban").value || null,
           };
           if (editingItem) await api(`/api/notes/${editingItem.id}`, { method: "PATCH", body: JSON.stringify(payload) });
           else await api("/api/notes", { method: "POST", body: JSON.stringify(payload) });
