@@ -759,6 +759,7 @@
         </div>
         <div id="embeddedNotesBox" style="display:none; margin-top:12px;">
           <label>Linked Notes</label>
+          <button type="button" class="btn btn-secondary" style="margin-top:6px;margin-bottom:8px;font-size:12px;padding:6px 10px;" onclick="draftNoteFromCard()">+ Draft Linked Note</button>
           <div id="embeddedNotesList"></div>
         </div>
       </div>
@@ -1883,7 +1884,23 @@
           .map((c) => `<option value="${escAttr(c.id)}">${esc(c.title)} (${esc(c.pillar)})</option>`)
           .join("");
     }
-
+function draftNoteFromCard() {
+   const cardId = (typeof state !== "undefined" && (state.editingId || state.editingCardId)) || "";
+   if (!cardId) {
+     showToast("Save the Kanban card first before linking a note.");
+     return;
+   }
+   if (typeof openEditor === "function") {
+     openEditor("note", null);
+   } else if (typeof openCreateModal === "function") {
+     openCreateModal("note");
+   }
+   const sel = document.getElementById("edNoteKanban");
+   if (sel) {
+     sel.value = cardId;
+     if (typeof syncOpenKanbanBtn === "function") syncOpenKanbanBtn();
+   }
+ }
     function syncOpenKanbanBtn() {
       const cardId = document.getElementById("edNoteKanban").value;
       document.getElementById("openLinkedKanbanBtn").style.display = cardId ? "block" : "none";
