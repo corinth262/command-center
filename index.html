@@ -956,6 +956,36 @@
         <button class="btn btn-secondary" onclick="runArchive()">Run Archive Now</button>
         <button class="btn btn-secondary" onclick="exportBackup()">Export JSON Backup</button>
       </div>
+     <div class="field-group" style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border);">
+       <label class="field-label" style="display:flex;align-items:center;justify-content:space-between;">
+         <span>Morning Recap Notification</span>
+         <input type="checkbox" id="set-recap-enabled" style="width:18px;height:18px;accent-color:var(--accent);" />
+       </label>
+       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px;">
+         <div>
+           <label class="field-label" for="set-recap-time" style="font-size:12px;">Time</label>
+           <input type="time" id="set-recap-time" class="input" value="07:30" />
+         </div>
+         <div>
+           <label class="field-label" for="set-recap-freq" style="font-size:12px;">Frequency</label>
+           <select id="set-recap-freq" class="input">
+             <option value="daily">Daily</option>
+             <option value="weekdays">Weekdays (Mon–Fri)</option>
+           </select>
+         </div>
+       </div>
+       <div style="display:flex;flex-direction:column;gap:6px;margin-top:10px;font-size:13px;">
+         <label style="display:flex;align-items:center;gap:8px;">
+           <input type="checkbox" id="set-recap-focus" checked /> Include In Progress Kanban cards
+         </label>
+         <label style="display:flex;align-items:center;gap:8px;">
+           <input type="checkbox" id="set-recap-tasks" checked /> Include tasks due today/overdue
+         </label>
+         <label style="display:flex;align-items:center;gap:8px;">
+           <input type="checkbox" id="set-recap-reminders" checked /> Include reminders scheduled today
+         </label>
+       </div>
+     </div>
     </div>
   </div>
 
@@ -2210,6 +2240,16 @@
       document.getElementById("setArchiveDays").value = s.tier1_archive_days || 14;
       renderSettingsLabelsEditor();
       document.getElementById("settingsModal").classList.add("open");
+      const sRecap = state.settings || {};
+   const elRecapEn = document.getElementById("set-recap-enabled");
+   if (elRecapEn) {
+     elRecapEn.checked = Boolean(sRecap.recap_enabled);
+     document.getElementById("set-recap-time").value = sRecap.recap_time || "07:30";
+     document.getElementById("set-recap-freq").value = sRecap.recap_frequency || "daily";
+     document.getElementById("set-recap-focus").checked = sRecap.recap_include_focus !== false;
+     document.getElementById("set-recap-tasks").checked = sRecap.recap_include_tasks !== false;
+     document.getElementById("set-recap-reminders").checked = sRecap.recap_include_reminders !== false;
+   }
     }
 
     async function saveSettings() {
@@ -2228,6 +2268,13 @@
       });
 
       const payload = {
+        recap_enabled: document.getElementById("set-recap-enabled")?.checked || false,
+        recap_time: document.getElementById("set-recap-time")?.value || "07:30",
+        recap_frequency: document.getElementById("set-recap-freq")?.value || "daily",
+        recap_tz: Intl.DateTimeFormat().resolvedOptions().timeZone || "America/Chicago",
+        recap_include_focus: document.getElementById("set-recap-focus")?.checked !== false,
+        recap_include_tasks: document.getElementById("set-recap-tasks")?.checked !== false,
+        recap_include_reminders: document.getElementById("set-recap-reminders")?.checked !== false,
         theme: document.getElementById("setTheme").value,
         wip_limit: Number(document.getElementById("setWip").value || 3),
         scorecard_kanban_only: document.getElementById("setScorecardKanbanOnly").checked,
