@@ -1646,6 +1646,24 @@
     </div>
   `;
 }
+    document.addEventListener("click", async (e) => {
+  if (e.target?.id !== "wrCoachBtn") return;
+  const outEl = document.getElementById("wrCoachOut");
+  if (outEl) outEl.textContent = "Asking Gemini Coach...";
+  try {
+    const payload = {
+      rating: document.getElementById("wrRating")?.value || "",
+      recap: document.getElementById("wrRecap")?.value || "",
+      went_well: document.getElementById("wrWell")?.value || "",
+      didnt_go_well: document.getElementById("wrBad")?.value || "",
+      next_week_goals: document.getElementById("wrNext")?.value || ""
+    };
+    const data = await callApiAi("review", payload);
+    if (outEl) outEl.textContent = JSON.stringify(data, null, 2);
+  } catch (err) {
+    if (outEl) outEl.textContent = `Error: ${err.message}`;
+  }
+});
     function renderReview() {
       const stripEl = document.getElementById("reviewWeekStrip");
       const dayTasksEl = document.getElementById("reviewDayTasks");
