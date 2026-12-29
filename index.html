@@ -1885,22 +1885,19 @@
           .join("");
     }
 function draftNoteFromCard() {
-   const cardId = (typeof state !== "undefined" && (state.editingId || state.editingCardId)) || "";
-   if (!cardId) {
-     showToast("Save the Kanban card first before linking a note.");
-     return;
-   }
-   if (typeof openEditor === "function") {
-     openEditor("note", null);
-   } else if (typeof openCreateModal === "function") {
-     openCreateModal("note");
-   }
-   const sel = document.getElementById("edNoteKanban");
-   if (sel) {
-     sel.value = cardId;
-     if (typeof syncOpenKanbanBtn === "function") syncOpenKanbanBtn();
-   }
- }
+      const cardId = (typeof editingItem !== "undefined" && editingItem && editingItem.id) || "";
+      if (!cardId) {
+        showToast("Save the Kanban card first before linking a note.");
+        return;
+      }
+      returnToKanbanId = cardId;
+      openEditor("note", null);
+      const sel = document.getElementById("edNoteKanban");
+      if (sel) {
+        sel.value = cardId;
+        if (typeof syncOpenKanbanBtn === "function") syncOpenKanbanBtn();
+      }
+    }
     function syncOpenKanbanBtn() {
       const cardId = document.getElementById("edNoteKanban").value;
       document.getElementById("openLinkedKanbanBtn").style.display = cardId ? "block" : "none";
