@@ -1024,14 +1024,29 @@
       return new Date(d.getTime() - off).toISOString().slice(0, 10);
     }
 
-    function getEarliestTaskDateStr(t) {
-      const dates = [];
-      if (t.due_at) dates.push(t.due_at.slice(0, 10));
-      const remDate = getTaskReminderDateStr(t);
-      if (remDate) dates.push(remDate);
-      if (!dates.length) return null;
-      return dates.sort()[0];
-    }
+    function getEarliestTaskSortKey(t) {
+   const candidates = [];
+   if (t.due_at) {
+     candidates.push(`${t.due_at.slice(0, 10)}T23:59`);
+   }
+   if (t.reminder_at) {
+     const iso = t.reminder_at.endsWith("Z") || t.reminder_at.includes("+")
+       ? t.reminder_at
+       : t.reminder_at + "Z";
+     const d = new Date(iso);
+     if (!isNaN(d.getTime())) {
+       const off = d.getTimezoneOffset() * 60000;
+       candidates.push(new Date(d.getTime() - off).toISOString().slice(0, 16));
+     }
+   }
+   if (!candidates.length) return "9999-12-31T23:59";
+   return candidates.sort()[0];
+ }
+
+ function getEarliestTaskDateStr(t) {
+   const key = getEarliestTaskSortKey(t);
+   return key === "9999-12-31T23:59" ? null : key.slice(0, 10);
+ }
 
     function getEarliestCardDateStr(card) {
       const linkedOpen = state.tasks.filter((t) => t.parent_card_id === card.id && !t.is_done);
@@ -1067,16 +1082,16 @@
     }
 
     function sortTasksList(list) {
-      return [...list].sort((a, b) => {
-        const aDone = a.is_done ? 1 : 0;
-        const bDone = b.is_done ? 1 : 0;
-        if (aDone !== bDone) return aDone - bDone;
-        const aDate = getEarliestTaskDateStr(a) || "9999-12-31";
-        const bDate = getEarliestTaskDateStr(b) || "9999-12-31";
-        if (aDate !== bDate) return aDate.localeCompare(bDate);
-        return (a.title || "").localeCompare(b.title || "");
-      });
-    }
+   return [...list].sort((a, b) => {
+     const aDone = a.is_done ? 1 : 0;
+     const bDone = b.is_done ? 1 : 0;
+     if (aDone !== bDone) return aDone - bDone;
+     const aKey = getEarliestTaskSortKey(a);
+     const bKey = getEarliestTaskSortKey(b);
+     if (aKey !== bKey) return aKey.localeCompare(bKey);
+     return (a.title || "").localeCompare(b.title || "");
+   });
+ }
 
     function getLabelColor(name) {
       if (!name) return "var(--border)";
