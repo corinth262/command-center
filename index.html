@@ -957,36 +957,36 @@
         <button class="btn btn-secondary" onclick="runArchive()">Run Archive Now</button>
         <button class="btn btn-secondary" onclick="exportBackup()">Export JSON Backup</button>
       </div>
-     <div class="field-group" style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border);">
-       <label class="field-label" style="display:flex;align-items:center;justify-content:space-between;">
-         <span>Morning Recap Notification</span>
-         <input type="checkbox" id="set-recap-enabled" style="width:18px;height:18px;accent-color:var(--accent);" />
-       </label>
-       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px;">
-         <div>
-           <label class="field-label" for="set-recap-time" style="font-size:12px;">Time</label>
-           <input type="time" id="set-recap-time" class="input" value="07:30" />
-         </div>
-         <div>
-           <label class="field-label" for="set-recap-freq" style="font-size:12px;">Frequency</label>
-           <select id="set-recap-freq" class="input">
-             <option value="daily">Daily</option>
-             <option value="weekdays">Weekdays (Mon–Fri)</option>
-           </select>
-         </div>
-       </div>
-       <div style="display:flex;flex-direction:column;gap:6px;margin-top:10px;font-size:13px;">
-         <label style="display:flex;align-items:center;gap:8px;">
-           <input type="checkbox" id="set-recap-focus" checked /> Include In Progress Kanban cards
-         </label>
-         <label style="display:flex;align-items:center;gap:8px;">
-           <input type="checkbox" id="set-recap-tasks" checked /> Include tasks due today/overdue
-         </label>
-         <label style="display:flex;align-items:center;gap:8px;">
-           <input type="checkbox" id="set-recap-reminders" checked /> Include reminders scheduled today
-         </label>
-       </div>
-     </div>
+      <div class="field-group" style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border);">
+        <label class="field-label" style="display:flex;align-items:center;justify-content:space-between;">
+          <span>Morning Recap Notification</span>
+          <input type="checkbox" id="set-recap-enabled" style="width:18px;height:18px;accent-color:var(--accent);" />
+        </label>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px;">
+          <div>
+            <label class="field-label" for="set-recap-time" style="font-size:12px;">Time</label>
+            <input type="time" id="set-recap-time" class="input" value="07:30" />
+          </div>
+          <div>
+            <label class="field-label" for="set-recap-freq" style="font-size:12px;">Frequency</label>
+            <select id="set-recap-freq" class="input">
+              <option value="daily">Daily</option>
+              <option value="weekdays">Weekdays (Mon–Fri)</option>
+            </select>
+          </div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:6px;margin-top:10px;font-size:13px;">
+          <label style="display:flex;align-items:center;gap:8px;">
+            <input type="checkbox" id="set-recap-focus" checked /> Include In Progress Kanban cards
+          </label>
+          <label style="display:flex;align-items:center;gap:8px;">
+            <input type="checkbox" id="set-recap-tasks" checked /> Include tasks due today/overdue
+          </label>
+          <label style="display:flex;align-items:center;gap:8px;">
+            <input type="checkbox" id="set-recap-reminders" checked /> Include reminders scheduled today
+          </label>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -1032,6 +1032,7 @@
     let editingItem = null;
     let editingMaintId = null;
     let returnToKanbanId = null;
+    let weeklyReviewLoaded = false;
 
     function getLocalDateStr(offsetDays = 0) {
       const d = new Date();
@@ -1056,28 +1057,28 @@
     }
 
     function getEarliestTaskSortKey(t) {
-   const candidates = [];
-   if (t.due_at) {
-     candidates.push(`${t.due_at.slice(0, 10)}T23:59`);
-   }
-   if (t.reminder_at) {
-     const iso = t.reminder_at.endsWith("Z") || t.reminder_at.includes("+")
-       ? t.reminder_at
-       : t.reminder_at + "Z";
-     const d = new Date(iso);
-     if (!isNaN(d.getTime())) {
-       const off = d.getTimezoneOffset() * 60000;
-       candidates.push(new Date(d.getTime() - off).toISOString().slice(0, 16));
-     }
-   }
-   if (!candidates.length) return "9999-12-31T23:59";
-   return candidates.sort()[0];
- }
+      const candidates = [];
+      if (t.due_at) {
+        candidates.push(`${t.due_at.slice(0, 10)}T23:59`);
+      }
+      if (t.reminder_at) {
+        const iso = t.reminder_at.endsWith("Z") || t.reminder_at.includes("+")
+          ? t.reminder_at
+          : t.reminder_at + "Z";
+        const d = new Date(iso);
+        if (!isNaN(d.getTime())) {
+          const off = d.getTimezoneOffset() * 60000;
+          candidates.push(new Date(d.getTime() - off).toISOString().slice(0, 16));
+        }
+      }
+      if (!candidates.length) return "9999-12-31T23:59";
+      return candidates.sort()[0];
+    }
 
- function getEarliestTaskDateStr(t) {
-   const key = getEarliestTaskSortKey(t);
-   return key === "9999-12-31T23:59" ? null : key.slice(0, 10);
- }
+    function getEarliestTaskDateStr(t) {
+      const key = getEarliestTaskSortKey(t);
+      return key === "9999-12-31T23:59" ? null : key.slice(0, 10);
+    }
 
     function getEarliestCardDateStr(card) {
       const linkedOpen = state.tasks.filter((t) => t.parent_card_id === card.id && !t.is_done);
@@ -1113,16 +1114,16 @@
     }
 
     function sortTasksList(list) {
-   return [...list].sort((a, b) => {
-     const aDone = a.is_done ? 1 : 0;
-     const bDone = b.is_done ? 1 : 0;
-     if (aDone !== bDone) return aDone - bDone;
-     const aKey = getEarliestTaskSortKey(a);
-     const bKey = getEarliestTaskSortKey(b);
-     if (aKey !== bKey) return aKey.localeCompare(bKey);
-     return (a.title || "").localeCompare(b.title || "");
-   });
- }
+      return [...list].sort((a, b) => {
+        const aDone = a.is_done ? 1 : 0;
+        const bDone = b.is_done ? 1 : 0;
+        if (aDone !== bDone) return aDone - bDone;
+        const aKey = getEarliestTaskSortKey(a);
+        const bKey = getEarliestTaskSortKey(b);
+        if (aKey !== bKey) return aKey.localeCompare(bKey);
+        return (a.title || "").localeCompare(b.title || "");
+      });
+    }
 
     function getLabelColor(name) {
       if (!name) return "var(--border)";
@@ -1597,109 +1598,145 @@
         showToast("Error moving card");
       }
     }
+
     function renderWeeklyReviewPanel() {
-  const el = document.getElementById("weeklyReviewPanel");
-  if (!el) return;
+      const el = document.getElementById("weeklyReviewPanel");
+      if (!el) return;
 
-  const cards = state.kanban_cards || [];
-  const tasks = state.tasks || [];
+      const cards = state.kanban_cards || [];
+      const tasks = state.tasks || [];
 
-  const kDone = cards.filter((c) => c.status === "done").length;
-  const kMissed = cards.filter((c) => c.status === "missed").length;
-  const kSkip = cards.filter((c) => c.status === "skipped").length;
+      const kDone = cards.filter((c) => c.status === "done").length;
+      const kMissed = cards.filter((c) => c.status === "missed").length;
+      const kSkip = cards.filter((c) => c.status === "skipped").length;
 
-  const tNonK = tasks.filter((t) => !t.kanban_card_id);
-  const tOnTime = tNonK.filter((t) => t.is_done && !t.completed_late).length;
-  const tLate = tNonK.filter((t) => t.is_done && t.completed_late).length;
-  const tSkip = tNonK.filter((t) => t.skipped).length;
+      const tNonK = tasks.filter((t) => !t.kanban_card_id);
+      const tOnTime = tNonK.filter((t) => t.is_done && !t.completed_late).length;
+      const tLate = tNonK.filter((t) => t.is_done && t.completed_late).length;
+      const tSkip = tNonK.filter((t) => t.skipped).length;
 
-  const tTotal =
-    cards.filter((c) => c.is_done || c.status === "done").length +
-    tasks.filter((t) => t.is_done).length;
-  const onTimePct =
-    tOnTime + tLate ? Math.round((tOnTime / (tOnTime + tLate)) * 100) : 0;
+      const tTotal =
+        cards.filter((c) => c.is_done || c.status === "done").length +
+        tasks.filter((t) => t.is_done).length;
+      const onTimePct =
+        tOnTime + tLate ? Math.round((tOnTime / (tOnTime + tLate)) * 100) : 0;
 
-  el.innerHTML = `
-    <div class="card">
-      <h3>Weekly Evaluation</h3>
-      <select id="wrRating">
-        <option>Great</option>
-        <option>OK</option>
-        <option>Meh</option>
-        <option>Not Good</option>
-      </select>
-      <textarea id="wrRecap" placeholder="Weekly recap..."></textarea>
-      <textarea id="wrWell" placeholder="What went well..."></textarea>
-      <textarea id="wrBad" placeholder="What didn't go well & fix..."></textarea>
-      <textarea id="wrNext" placeholder="What I want to accomplish next week..."></textarea>
-      <button id="wrSaveBtn" type="button">Save Review</button>
-      <button id="wrCoachBtn" type="button">Gemini Coach</button>
-      <pre id="wrCoachOut"></pre>
-      <div>
-        Kanban: ${kDone} done / ${kMissed} missed / ${kSkip} skipped |
-        Non-Kanban: ${tOnTime} on-time / ${tLate} late / ${tSkip} skipped |
-        Total Done: ${tTotal} | On-Time: ${onTimePct}%
-      </div>
-      <svg id="wrTrendSvg" viewBox="0 0 300 70" style="width:100%;height:70px">
-        <polyline fill="none" stroke="currentColor" stroke-width="2" points="10,55 85,35 160,45 235,20 290,25" />
-      </svg>
-    </div>
-  `;
-}
+      el.innerHTML = `
+        <div class="card">
+          <h3>Weekly Evaluation</h3>
+          <select id="wrRating">
+            <option>Great</option>
+            <option>OK</option>
+            <option>Meh</option>
+            <option>Not Good</option>
+          </select>
+          <textarea id="wrRecap" placeholder="Weekly recap..."></textarea>
+          <textarea id="wrWell" placeholder="What went well..."></textarea>
+          <textarea id="wrBad" placeholder="What didn't go well & fix..."></textarea>
+          <textarea id="wrNext" placeholder="What I want to accomplish next week..."></textarea>
+          <button id="wrSaveBtn" type="button">Save Review</button>
+          <button id="wrCoachBtn" type="button">Gemini Coach</button>
+          <pre id="wrCoachOut"></pre>
+          <div>
+            Kanban: ${kDone} done / ${kMissed} missed / ${kSkip} skipped |
+            Non-Kanban: ${tOnTime} on-time / ${tLate} late / ${tSkip} skipped |
+            Total Done: ${tTotal} | On-Time: ${onTimePct}%
+          </div>
+          <svg id="wrTrendSvg" viewBox="0 0 300 70" style="width:100%;height:70px">
+            <polyline fill="none" stroke="currentColor" stroke-width="2" points="10,55 85,35 160,45 235,20 290,25" />
+          </svg>
+        </div>
+      `;
+    }
+
     document.addEventListener("click", async (e) => {
-  if (e.target?.id !== "wrCoachBtn") return;
-  const outEl = document.getElementById("wrCoachOut");
-  if (outEl) outEl.textContent = "Asking Gemini Coach...";
-  try {
-    const payload = {
-      rating: document.getElementById("wrRating")?.value || "",
-      recap: document.getElementById("wrRecap")?.value || "",
-      went_well: document.getElementById("wrWell")?.value || "",
-      didnt_go_well: document.getElementById("wrBad")?.value || "",
-      next_week_goals: document.getElementById("wrNext")?.value || ""
-    };
-    const data = await callApiAi("review", payload);
-    if (outEl) outEl.textContent = JSON.stringify(data, null, 2);
-  } catch (err) {
-    if (outEl) outEl.textContent = `Error: ${err.message}`;
-  }
-});
-  document.addEventListener("click", async (e) => {
-  if (e.target?.id !== "wrSaveBtn") return;
-  const outEl = document.getElementById("wrCoachOut");
-  const entry = {
-    week_key: new Date().toISOString().slice(0, 10),
-    rating: document.getElementById("wrRating")?.value || "",
-    recap: document.getElementById("wrRecap")?.value || "",
-    went_well: document.getElementById("wrWell")?.value || "",
-    didnt_go_well: document.getElementById("wrBad")?.value || "",
-    next_week_goals: document.getElementById("wrNext")?.value || "",
-    ai_coaching: outEl?.textContent || "",
-    updated_at: new Date().toISOString()
-  };
-  localStorage.setItem("cc_weekly_review_latest", JSON.stringify(entry));
-  if (outEl) outEl.textContent = `Saving (${entry.week_key})...`;
-  try {
-    const res = await fetch(`${API_BASE}/api/weekly-review`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(entry)
+      if (e.target?.id !== "wrCoachBtn") return;
+      const outEl = document.getElementById("wrCoachOut");
+      if (outEl) outEl.textContent = "Asking Gemini Coach...";
+      try {
+        const payload = {
+          rating: document.getElementById("wrRating")?.value || "",
+          recap: document.getElementById("wrRecap")?.value || "",
+          went_well: document.getElementById("wrWell")?.value || "",
+          didnt_go_well: document.getElementById("wrBad")?.value || "",
+          next_week_goals: document.getElementById("wrNext")?.value || "",
+        };
+        const data = await callApiAi("review", payload);
+        if (outEl) outEl.textContent = JSON.stringify(data, null, 2);
+      } catch (err) {
+        if (outEl) outEl.textContent = `Error: ${err.message}`;
+      }
     });
-    const data = await res.json();
-    if (!res.ok || !data.ok) throw new Error(data.error || "Save failed");
-    if (outEl) outEl.textContent = `Saved to D1 (${entry.week_key}).`;
-  } catch (err) {
-    if (outEl) outEl.textContent = `Saved locally; D1 error: ${err.message}`;
-  }
-});
-  localStorage.setItem("cc_weekly_review_latest", JSON.stringify(entry));
-  if (outEl) outEl.textContent = `Saved locally (${entry.week_key}).`;
-});
+
+    document.addEventListener("click", async (e) => {
+      if (e.target?.id !== "wrSaveBtn") return;
+      const outEl = document.getElementById("wrCoachOut");
+      const entry = {
+        week_key: new Date().toISOString().slice(0, 10),
+        rating: document.getElementById("wrRating")?.value || "",
+        recap: document.getElementById("wrRecap")?.value || "",
+        went_well: document.getElementById("wrWell")?.value || "",
+        didnt_go_well: document.getElementById("wrBad")?.value || "",
+        next_week_goals: document.getElementById("wrNext")?.value || "",
+        ai_coaching: outEl?.textContent || "",
+        updated_at: new Date().toISOString(),
+      };
+      localStorage.setItem("cc_weekly_review_latest", JSON.stringify(entry));
+      if (outEl) outEl.textContent = `Saving (${entry.week_key})...`;
+      try {
+        const res = await fetch(`${API_BASE}/api/weekly-review`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(entry),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) throw new Error(data.error || "Save failed");
+        if (outEl) outEl.textContent = `Saved to D1 (${entry.week_key}).`;
+      } catch (err) {
+        if (outEl) outEl.textContent = `Saved locally; D1 error: ${err.message}`;
+      }
+    });
+
+    async function loadLatestWeeklyReview() {
+      if (weeklyReviewLoaded) return;
+      const panel = document.getElementById("weeklyReviewPanel");
+      if (panel && panel.contains(document.activeElement)) return;
+
+      let review = null;
+      try {
+        const res = await fetch(`${API_BASE}/api/weekly-review`);
+        const data = await res.json();
+        if (res.ok && data.ok && data.review) review = data.review;
+      } catch (_) {}
+
+      if (!review) {
+        try {
+          review = JSON.parse(localStorage.getItem("cc_weekly_review_latest") || "null");
+        } catch (_) {}
+      }
+      if (!review) return;
+
+      const setVal = (id, v) => {
+        const el = document.getElementById(id);
+        if (el && v !== undefined && v !== null) el.value = v;
+      };
+      setVal("wrRating", review.rating);
+      setVal("wrRecap", review.recap);
+      setVal("wrWell", review.went_well);
+      setVal("wrBad", review.didnt_go_well);
+      setVal("wrNext", review.next_week_goals);
+      const outEl = document.getElementById("wrCoachOut");
+      if (outEl && review.ai_coaching) outEl.textContent = review.ai_coaching;
+      weeklyReviewLoaded = true;
+    }
+
     function renderReview() {
       const stripEl = document.getElementById("reviewWeekStrip");
       const dayTasksEl = document.getElementById("reviewDayTasks");
       if (!stripEl) return;
       renderWeeklyReviewPanel();
+      loadLatestWeeklyReview();
+
       const dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
       const days = [];
       let totalDue = 0;
@@ -1981,7 +2018,8 @@
           .map((c) => `<option value="${escAttr(c.id)}">${esc(c.title)} (${esc(c.pillar)})</option>`)
           .join("");
     }
-function draftNoteFromCard() {
+
+    function draftNoteFromCard() {
       const cardId = (typeof editingItem !== "undefined" && editingItem && editingItem.id) || "";
       if (!cardId) {
         showToast("Save the Kanban card first before linking a note.");
@@ -1995,6 +2033,7 @@ function draftNoteFromCard() {
         if (typeof syncOpenKanbanBtn === "function") syncOpenKanbanBtn();
       }
     }
+
     function syncOpenKanbanBtn() {
       const cardId = document.getElementById("edNoteKanban").value;
       document.getElementById("openLinkedKanbanBtn").style.display = cardId ? "block" : "none";
@@ -2352,17 +2391,28 @@ function draftNoteFromCard() {
       renderSettingsLabelsEditor();
       document.getElementById("settingsModal").classList.add("open");
       const sRecap = state.settings || {};
-   const elRecapEn = document.getElementById("set-recap-enabled");
-   if (elRecapEn) {
-     elRecapEn.checked = Boolean(sRecap.recap_enabled);
-     document.getElementById("set-recap-time").value = sRecap.recap_time || "07:30";
-     document.getElementById("set-recap-freq").value = sRecap.recap_frequency || "daily";
-     document.getElementById("set-recap-focus").checked = sRecap.recap_include_focus !== false;
-     document.getElementById("set-recap-tasks").checked = sRecap.recap_include_tasks !== false;
-     document.getElementById("set-recap-reminders").checked = sRecap.recap_include_reminders !== false;
-   }
+      const elRecapEn = document.getElementById("set-recap-enabled");
+      if (elRecapEn) {
+        elRecapEn.checked = Boolean(sRecap.recap_enabled);
+        document.getElementById("set-recap-time").value = sRecap.recap_time || "07:30";
+        document.getElementById("set-recap-freq").value = sRecap.recap_frequency || "daily";
+        document.getElementById("set-recap-focus").checked = sRecap.recap_include_focus !== false;
+        document.getElementById("set-recap-tasks").checked = sRecap.recap_include_tasks !== false;
+        document.getElementById("set-recap-reminders").checked = sRecap.recap_include_reminders !== false;
+      }
     }
-async function callApiAi(mode, payload) { const res = await fetch(`${API_BASE}/api/ai`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mode, payload }) }); const data = await res.json(); if (!res.ok || !data.ok) throw new Error(data.error || "AI request failed"); return data.data; }
+
+    async function callApiAi(mode, payload) {
+      const res = await fetch(`${API_BASE}/api/ai`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode, payload }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.error || "AI request failed");
+      return data.data;
+    }
+
     async function saveSettings() {
       const splitList = (id) =>
         document.getElementById(id).value.split(",").map((x) => x.trim()).filter(Boolean);
@@ -2488,25 +2538,25 @@ async function callApiAi(mode, payload) { const res = await fetch(`${API_BASE}/a
       navigator.serviceWorker.register("./sw.js").catch(() => {});
     }
     // Keep push subscription silently synced with D1 whenever app opens
- if ("serviceWorker" in navigator && "PushManager" in window && typeof Notification !== "undefined" && Notification.permission === "granted") {
-   navigator.serviceWorker.ready.then(async (reg) => {
-     try {
-       let sub = await reg.pushManager.getSubscription();
-       if (!sub) {
-         sub = await reg.pushManager.subscribe({
-           userVisibleOnly: true,
-           applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY),
-         });
-       }
-       await api("/api/push/subscribe", {
-         method: "POST",
-         body: JSON.stringify(sub.toJSON()),
-       });
-     } catch (e) {
-       console.warn("Auto-sync push subscription skipped:", e);
-     }
-   });
- }
+    if ("serviceWorker" in navigator && "PushManager" in window && typeof Notification !== "undefined" && Notification.permission === "granted") {
+      navigator.serviceWorker.ready.then(async (reg) => {
+        try {
+          let sub = await reg.pushManager.getSubscription();
+          if (!sub) {
+            sub = await reg.pushManager.subscribe({
+              userVisibleOnly: true,
+              applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY),
+            });
+          }
+          await api("/api/push/subscribe", {
+            method: "POST",
+            body: JSON.stringify(sub.toJSON()),
+          });
+        } catch (e) {
+          console.warn("Auto-sync push subscription skipped:", e);
+        }
+      });
+    }
 
     const params = new URLSearchParams(window.location.search);
     if (params.get("tab")) switchTab(params.get("tab"));
@@ -2518,3 +2568,6 @@ async function callApiAi(mode, payload) { const res = await fetch(`${API_BASE}/a
   </script>
 </body>
 </html>
+```[cite: 14]
+
+Paste that into `index.html` in GitHub, wait for the commit checkmark to finish, then hard-refresh (`Ctrl + Shift + R`) and test saving a review.
