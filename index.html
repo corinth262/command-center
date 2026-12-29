@@ -1678,9 +1678,10 @@ function renderCoachOutput(outEl, coach) {
         <div><div class="spec-label">Tips</div>${listHtml(data.tips)}</div>
         <div><div class="spec-label">Adjustments</div>${listHtml(data.adjustments)}</div>
       </div>`;
-} else {
+  } else {
     outEl.textContent = JSON.stringify(data, null, 2);
   }
+}
     document.addEventListener("click", async (e) => {
   if (e.target?.id !== "wrCoachBtn") return;
   const outEl = document.getElementById("wrCoachOut");
