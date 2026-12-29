@@ -599,7 +599,7 @@
       </div>
       <div class="week-strip" id="reviewWeekStrip"></div>
       <div id="reviewDayTasks"></div>
-
+      <div id="weeklyReviewPanel" class="review-panel"></div>
       <div class="section-title" style="margin-top: 20px;">
         <span>Active Card Check-In</span>
         <span id="reviewWipBadge">0 / 3</span>
@@ -1597,12 +1597,60 @@
         showToast("Error moving card");
       }
     }
+    function renderWeeklyReviewPanel() {
+  const el = document.getElementById("weeklyReviewPanel");
+  if (!el) return;
 
+  const cards = state.kanban_cards || [];
+  const tasks = state.tasks || [];
+
+  const kDone = cards.filter((c) => c.status === "done").length;
+  const kMissed = cards.filter((c) => c.status === "missed").length;
+  const kSkip = cards.filter((c) => c.status === "skipped").length;
+
+  const tNonK = tasks.filter((t) => !t.kanban_card_id);
+  const tOnTime = tNonK.filter((t) => t.is_done && !t.completed_late).length;
+  const tLate = tNonK.filter((t) => t.is_done && t.completed_late).length;
+  const tSkip = tNonK.filter((t) => t.skipped).length;
+
+  const tTotal =
+    cards.filter((c) => c.is_done || c.status === "done").length +
+    tasks.filter((t) => t.is_done).length;
+  const onTimePct =
+    tOnTime + tLate ? Math.round((tOnTime / (tOnTime + tLate)) * 100) : 0;
+
+  el.innerHTML = `
+    <div class="card">
+      <h3>Weekly Evaluation</h3>
+      <select id="wrRating">
+        <option>Great</option>
+        <option>OK</option>
+        <option>Meh</option>
+        <option>Not Good</option>
+      </select>
+      <textarea id="wrRecap" placeholder="Weekly recap..."></textarea>
+      <textarea id="wrWell" placeholder="What went well..."></textarea>
+      <textarea id="wrBad" placeholder="What didn't go well & fix..."></textarea>
+      <textarea id="wrNext" placeholder="What I want to accomplish next week..."></textarea>
+      <button id="wrSaveBtn" type="button">Save Review</button>
+      <button id="wrCoachBtn" type="button">Gemini Coach</button>
+      <pre id="wrCoachOut"></pre>
+      <div>
+        Kanban: ${kDone} done / ${kMissed} missed / ${kSkip} skipped |
+        Non-Kanban: ${tOnTime} on-time / ${tLate} late / ${tSkip} skipped |
+        Total Done: ${tTotal} | On-Time: ${onTimePct}%
+      </div>
+      <svg id="wrTrendSvg" viewBox="0 0 300 70" style="width:100%;height:70px">
+        <polyline fill="none" stroke="currentColor" stroke-width="2" points="10,55 85,35 160,45 235,20 290,25" />
+      </svg>
+    </div>
+  `;
+}
     function renderReview() {
       const stripEl = document.getElementById("reviewWeekStrip");
       const dayTasksEl = document.getElementById("reviewDayTasks");
       if (!stripEl) return;
-
+      renderWeeklyReviewPanel();
       const dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
       const days = [];
       let totalDue = 0;
@@ -2265,7 +2313,7 @@ function draftNoteFromCard() {
      document.getElementById("set-recap-reminders").checked = sRecap.recap_include_reminders !== false;
    }
     }
-
+async function callApiAi(mode, payload) { const res = await fetch(`${API_BASE}/api/ai`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mode, payload }) }); const data = await res.json(); if (!res.ok || !data.ok) throw new Error(data.error || "AI request failed"); return data.data; }
     async function saveSettings() {
       const splitList = (id) =>
         document.getElementById(id).value.split(",").map((x) => x.trim()).filter(Boolean);
