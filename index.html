@@ -2301,7 +2301,8 @@ renderCoachOutput(
         await loadAll();
         showToast("Recipe saved");
       } catch (err) {
-        showToast("Error saving recipe");
+        console.error("Save recipe error:", err);
+        showToast(err.message || "Error saving recipe");
       }
     }
 
