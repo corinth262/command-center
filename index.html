@@ -1650,23 +1650,40 @@
     }
 
     document.addEventListener("click", async (e) => {
-      if (e.target?.id !== "wrCoachBtn") return;
-      const outEl = document.getElementById("wrCoachOut");
-      if (outEl) outEl.textContent = "Asking Gemini Coach...";
-      try {
-        const payload = {
-          rating: document.getElementById("wrRating")?.value || "",
-          recap: document.getElementById("wrRecap")?.value || "",
-          went_well: document.getElementById("wrWell")?.value || "",
-          didnt_go_well: document.getElementById("wrBad")?.value || "",
-          next_week_goals: document.getElementById("wrNext")?.value || "",
-        };
-        const data = await callApiAi("review", payload);
-        if (outEl) outEl.textContent = JSON.stringify(data, null, 2);
-      } catch (err) {
-        if (outEl) outEl.textContent = `Error: ${err.message}`;
-      }
-    });
+  if (e.target?.id !== "wrCoachBtn") return;
+  const outEl = document.getElementById("wrCoachOut");
+  if (outEl) outEl.textContent = "Asking Gemini Coach...";
+  try {
+    const payload = {
+      rating: document.getElementById("wrRating")?.value || "",
+      recap: document.getElementById("wrRecap")?.value || "",
+      went_well: document.getElementById("wrWell")?.value || "",
+      didnt_go_well: document.getElementById("wrBad")?.value || "",
+      next_week_goals: document.getElementById("wrNext")?.value || "",
+    };
+    const data = await callApiAi("review", payload);
+    if (!outEl) return;
+
+    const obj = data?.data && typeof data.data === "object" ? data.data : data;
+    if (obj && (obj.refined_recap || Array.isArray(obj.tips) || Array.isArray(obj.adjustments))) {
+      const listHtml = (arr) =>
+        Array.isArray(arr) && arr.length
+          ? `<ul style="margin:6px 0 0;padding-left:18px;">${arr.map((x) => `<li style="margin-bottom:4px;">${esc(x)}</li>`).join("")}</ul>`
+          : `<div style="color:var(--muted);font-size:0.85rem;">None</div>`;
+
+      outEl.innerHTML = `
+        <div style="font-family:inherit;white-space:normal;display:grid;gap:10px;margin-top:8px;">
+          ${obj.refined_recap ? `<div><div class="spec-label">Refined Recap</div><div style="font-size:0.9rem;line-height:1.45;">${esc(obj.refined_recap)}</div></div>` : ""}
+          <div><div class="spec-label">Tips</div>${listHtml(obj.tips)}</div>
+          <div><div class="spec-label">Adjustments</div>${listHtml(obj.adjustments)}</div>
+        </div>`;
+    } else {
+      outEl.textContent = typeof obj === "string" ? obj : JSON.stringify(obj, null, 2);
+    }
+  } catch (err) {
+    if (outEl) outEl.textContent = `Error: ${err.message}`;
+  }
+});
 
     document.addEventListener("click", async (e) => {
       if (e.target?.id !== "wrSaveBtn") return;
