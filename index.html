@@ -1648,7 +1648,39 @@
         </div>
       `;
     }
+const COACH_CACHE_KEY = "cc_weekly_review_coach";
 
+function renderCoachOutput(outEl, coach) {
+  if (!outEl || !coach) return;
+
+  let obj = coach;
+  if (typeof coach === "string") {
+    const trimmed = coach.trim();
+    if (!trimmed) return;
+    try {
+      obj = JSON.parse(trimmed);
+    } catch (_) {
+      outEl.textContent = trimmed;
+      return;
+    }
+  }
+
+  const data = obj?.data && typeof obj.data === "object" ? obj.data : obj;
+  if (data && (data.refined_recap || Array.isArray(data.tips) || Array.isArray(data.adjustments))) {
+    const listHtml = (arr) =>
+      Array.isArray(arr) && arr.length
+        ? `<ul style="margin:6px 0 0;padding-left:18px;">${arr.map((x) => `<li style="margin-bottom:4px;">${esc(x)}</li>`).join("")}</ul>`
+        : `<div style="color:var(--muted);font-size:0.85rem;">None</div>`;
+
+    outEl.innerHTML = `
+      <div style="font-family:inherit;white-space:normal;display:grid;gap:10px;margin-top:8px;">
+        ${data.refined_recap ? `<div><div class="spec-label">Refined Recap</div><div style="font-size:0.9rem;line-height:1.45;">${esc(data.refined_recap)}</div></div>` : ""}
+        <div><div class="spec-label">Tips</div>${listHtml(data.tips)}</div>
+        <div><div class="spec-label">Adjustments</div>${listHtml(data.adjustments)}</div>
+      </div>`;
+} else {
+    outEl.textContent = JSON.stringify(data, null, 2);
+  }
     document.addEventListener("click", async (e) => {
   if (e.target?.id !== "wrCoachBtn") return;
   const outEl = document.getElementById("wrCoachOut");
@@ -1663,7 +1695,8 @@
     };
     const data = await callApiAi("review", payload);
     if (!outEl) return;
-
+    localStorage.setItem(COACH_CACHE_KEY, JSON.stringify(data));
+    renderCoachOutput(outEl, data);
     const obj = data?.data && typeof data.data === "object" ? data.data : data;
     if (obj && (obj.refined_recap || Array.isArray(obj.tips) || Array.isArray(obj.adjustments))) {
       const listHtml = (arr) =>
@@ -1752,6 +1785,10 @@
       const dayTasksEl = document.getElementById("reviewDayTasks");
       if (!stripEl) return;
       renderWeeklyReviewPanel();
+renderCoachOutput(
+  document.getElementById("wrCoachOut"),
+  localStorage.getItem(COACH_CACHE_KEY)
+);
       loadLatestWeeklyReview();
 
       const dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
