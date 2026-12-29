@@ -204,6 +204,56 @@
       overflow: hidden;
     }
 
+    /* Vehicle Profile & Specs */
+    .spec-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 8px;
+    }
+    .spec-item {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 10px;
+    }
+    .spec-item.full { grid-column: 1 / -1; }
+    .spec-label {
+      font-size: 0.68rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      color: var(--muted);
+      letter-spacing: 0.04em;
+      margin-bottom: 2px;
+    }
+    .spec-val {
+      font-size: 0.84rem;
+      font-weight: 600;
+      word-break: break-word;
+    }
+    .copy-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .copy-btn {
+      background: var(--surface-2);
+      color: var(--text);
+      border: none;
+      border-radius: 6px;
+      padding: 4px 8px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .two-col {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
     /* 7-Day Review Calendar Strip */
     .week-strip {
       display: grid;
@@ -321,7 +371,7 @@
       background: var(--surface);
       border-top: 1px solid var(--border);
       display: grid;
-      grid-template-columns: repeat(5, 1fr);
+      grid-template-columns: repeat(6, 1fr);
       z-index: 25;
       padding-bottom: env(safe-area-inset-bottom);
     }
@@ -329,7 +379,7 @@
       background: none;
       border: none;
       color: var(--muted);
-      font-size: 0.68rem;
+      font-size: 0.65rem;
       font-weight: 600;
       display: flex;
       flex-direction: column;
@@ -339,7 +389,7 @@
       cursor: pointer;
     }
     .nav-btn.active { color: var(--accent); }
-    .nav-icon { font-size: 1.2rem; }
+    .nav-icon { font-size: 1.15rem; }
 
     .modal-backdrop {
       position: fixed;
@@ -563,9 +613,27 @@
       </div>
       <div id="vaultList"></div>
     </section>
+
+    <!-- TAB 6: VEHICLES -->
+    <section id="tab-vehicles" class="tab-view">
+      <div class="pill-row" id="vehiclePills"></div>
+      <div id="vehicleProfileBox"></div>
+
+      <div class="section-title" style="margin-top:16px;">
+        <span>Maintenance Reminders</span>
+        <span id="vehReminderCount">0</span>
+      </div>
+      <div id="vehicleRemindersList"></div>
+
+      <div class="section-title" style="margin-top:16px;">
+        <span>Service History</span>
+        <span id="vehLogCount">0</span>
+      </div>
+      <div id="vehicleLogsList"></div>
+    </section>
   </main>
 
-  <button class="fab" onclick="openEditor()" title="Quick Capture">+</button>
+  <button class="fab" onclick="handleFabClick()" title="Quick Capture">+</button>
 
   <nav class="bottom-nav">
     <button class="nav-btn active" data-tab="today" onclick="switchTab('today')">
@@ -582,6 +650,9 @@
     </button>
     <button class="nav-btn" data-tab="vault" onclick="switchTab('vault')">
       <span class="nav-icon">🗄️</span><span>Vault</span>
+    </button>
+    <button class="nav-btn" data-tab="vehicles" onclick="switchTab('vehicles')">
+      <span class="nav-icon">🚗</span><span>Cars</span>
     </button>
   </nav>
 
@@ -690,6 +761,94 @@
         <button class="btn btn-secondary" id="skipBtn" style="display:none;" onclick="skipRecurringTask()">Skip</button>
         <button class="btn btn-secondary" id="convertBtn" style="display:none;" onclick="openConvertModal()">Convert To…</button>
         <button class="btn btn-danger" id="deleteBtn" style="display:none;" onclick="deleteItem()">Archive</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MAINTENANCE LOG MODAL -->
+  <div class="modal-backdrop" id="maintModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h2 id="maintHeading">Log Maintenance</h2>
+        <button class="icon-btn" onclick="closeModal('maintModal')">✕</button>
+      </div>
+
+      <label>Vehicle</label>
+      <select id="mVehicle"></select>
+
+      <div class="two-col">
+        <div>
+          <label>Date</label>
+          <input type="date" id="mDate" />
+        </div>
+        <div>
+          <label>Odometer (mi)</label>
+          <input type="number" id="mOdometer" placeholder="e.g. 64500" />
+        </div>
+      </div>
+
+      <div class="two-col">
+        <div>
+          <label>Service Type</label>
+          <select id="mType">
+            <option value="Oil Change">Oil Change</option>
+            <option value="Tire Rotation">Tire Rotation</option>
+            <option value="Tires">Tires</option>
+            <option value="Brakes">Brakes</option>
+            <option value="Battery">Battery</option>
+            <option value="Air Filters">Air Filters</option>
+            <option value="Fluids">Fluids</option>
+            <option value="Wipers">Wipers</option>
+            <option value="Spark Plugs">Spark Plugs</option>
+            <option value="Recall">Recall</option>
+            <option value="Repair">Repair</option>
+            <option value="Inspection">Inspection</option>
+            <option value="Other">Other</option>
+          </select>
+        </div>
+        <div>
+          <label>Performed By</label>
+          <select id="mPerformedBy">
+            <option value="DIY">DIY</option>
+            <option value="Shop">Shop</option>
+          </select>
+        </div>
+      </div>
+
+      <label>Parts Used</label>
+      <input type="text" id="mParts" placeholder="e.g. 0W-20 oil + Fram XG7317" />
+
+      <div class="two-col">
+        <div>
+          <label>Parts Cost ($)</label>
+          <input type="number" step="0.01" id="mPartsCost" placeholder="0.00" oninput="syncMaintTotal()" />
+        </div>
+        <div>
+          <label>Labor Cost ($)</label>
+          <input type="number" step="0.01" id="mLaborCost" placeholder="0.00" oninput="syncMaintTotal()" />
+        </div>
+      </div>
+
+      <label>Total Cost ($)</label>
+      <input type="number" step="0.01" id="mTotalCost" placeholder="Auto-summed from parts + labor" />
+
+      <div class="two-col">
+        <div>
+          <label>Next Due Mileage</label>
+          <input type="number" id="mNextMileage" placeholder="Optional" />
+        </div>
+        <div>
+          <label>Next Due Date</label>
+          <input type="date" id="mNextDate" />
+        </div>
+      </div>
+
+      <label>Notes</label>
+      <textarea id="mNotes" rows="3" placeholder="Torque specs checked, receipt #, observations..."></textarea>
+
+      <div class="btn-row">
+        <button class="btn btn-primary" onclick="saveMaintLog()">Save Log</button>
+        <button class="btn btn-danger" id="mDeleteBtn" style="display:none;" onclick="deleteMaintLog()">Delete</button>
       </div>
     </div>
   </div>
@@ -811,6 +970,8 @@
       kanban_cards: [],
       tasks: [],
       notes: [],
+      vehicles: [],
+      maintenance_logs: [],
     };
 
     let activeTab = "today";
@@ -818,7 +979,9 @@
     let taskCategoryFilter = "All";
     let vaultTypeFilter = "all";
     let selectedReviewDate = null;
+    let selectedVehicleId = null;
     let editingItem = null;
+    let editingMaintId = null;
     let returnToKanbanId = null;
 
     function getLocalDateStr(offsetDays = 0) {
@@ -852,12 +1015,6 @@
       return dates.sort()[0];
     }
 
-    function isFutureDue(t) {
-      const dateStr = getEarliestTaskDateStr(t);
-      if (!dateStr) return false;
-      return dateStr > getLocalTodayStr();
-    }
-
     function isOverdue(t) {
       const dateStr = getEarliestTaskDateStr(t);
       if (!dateStr || t.is_done) return false;
@@ -875,7 +1032,6 @@
       return Boolean(parent && parent.status !== "this_week");
     }
 
-    // ── TASK MANUAL SORT ORDER (saved locally) ────────────────────
     function getTaskOrder() {
       try { return JSON.parse(localStorage.getItem("cc_task_order") || "[]"); }
       catch (e) { return []; }
@@ -919,7 +1075,6 @@
       renderAll();
     }
 
-    // ── LABEL COLOR HELPERS ───────────────────────────────────────
     function getLabelColor(name) {
       if (!name) return "var(--border)";
       const map = state.settings.label_colors || {};
@@ -934,7 +1089,6 @@
       return `rgba(${r},${g},${b},${alpha})`;
     }
 
-    // ── THEME ─────────────────────────────────────────────────────
     function applyTheme(mode) {
       localStorage.setItem("cc_theme", mode);
       const isDark =
@@ -953,6 +1107,14 @@
       t.textContent = msg;
       t.classList.add("show");
       setTimeout(() => t.classList.remove("show"), 2400);
+    }
+
+    function copyText(text, label = "Copied") {
+      if (!text) return;
+      navigator.clipboard.writeText(text).then(
+        () => showToast(`${label} copied!`),
+        () => showToast("Copy failed")
+      );
     }
 
     async function api(path, opts = {}) {
@@ -978,7 +1140,12 @@
           kanban_cards: data.kanban_cards || [],
           tasks: data.tasks || [],
           notes: data.notes || [],
+          vehicles: data.vehicles || [],
+          maintenance_logs: data.maintenance_logs || [],
         };
+        if (!selectedVehicleId && state.vehicles.length) {
+          selectedVehicleId = state.vehicles[0].id;
+        }
         applyTheme(state.settings.theme || "auto");
         renderAll();
         if (notify) showToast("Synced with Cloudflare");
@@ -993,9 +1160,14 @@
       renderTasks();
       renderReview();
       renderVault();
+      renderVehicles();
     }
 
-    // ── NAVIGATION ────────────────────────────────────────────────
+    function handleFabClick() {
+      if (activeTab === "vehicles") openMaintModal();
+      else openEditor();
+    }
+
     function switchTab(tab) {
       activeTab = tab;
       document.querySelectorAll(".tab-view").forEach((el) => el.classList.remove("active"));
@@ -1009,8 +1181,259 @@
         tasks: "Tasks & Lists",
         review: "Weekly Review",
         vault: "Vault",
+        vehicles: "Vehicles",
       };
       document.getElementById("headerTitle").textContent = titles[tab];
+    }
+
+    // ── RENDER: VEHICLES ──────────────────────────────────────────
+    function selectVehicle(id) {
+      selectedVehicleId = id;
+      renderVehicles();
+    }
+
+    async function editVehiclePlate(id) {
+      const v = state.vehicles.find((x) => x.id === id);
+      if (!v) return;
+      const plate = prompt(`Enter ${v.plate_state || "TX"} License Plate for ${v.nickname}:`, v.license_plate || "");
+      if (plate === null) return;
+      try {
+        await api(`/api/vehicles/${id}`, {
+          method: "PATCH",
+          body: JSON.stringify({ license_plate: plate.trim().toUpperCase() }),
+        });
+        await loadAll();
+        showToast("Plate saved");
+      } catch (e) {
+        showToast("Error saving plate");
+      }
+    }
+
+    function specBox(label, val, full = false) {
+      if (!val) return "";
+      return `<div class="spec-item ${full ? "full" : ""}">
+        <div class="spec-label">${esc(label)}</div>
+        <div class="spec-val">${esc(val)}</div>
+      </div>`;
+    }
+
+    function renderVehicles() {
+      const pillsEl = document.getElementById("vehiclePills");
+      const profileEl = document.getElementById("vehicleProfileBox");
+      const remEl = document.getElementById("vehicleRemindersList");
+      const logsEl = document.getElementById("vehicleLogsList");
+
+      if (!state.vehicles.length) {
+        pillsEl.innerHTML = "";
+        profileEl.innerHTML = `<div class="empty">No vehicles found. Run the D1 SQL setup to add your Odyssey and Seltos.</div>`;
+        remEl.innerHTML = "";
+        logsEl.innerHTML = "";
+        return;
+      }
+
+      if (!state.vehicles.some((v) => v.id === selectedVehicleId)) {
+        selectedVehicleId = state.vehicles[0].id;
+      }
+
+      pillsEl.innerHTML = state.vehicles
+        .map(
+          (v) =>
+            `<button class="pill ${v.id === selectedVehicleId ? "active" : ""}" onclick="selectVehicle('${escAttr(v.id)}')">${esc(v.nickname)}</button>`
+        )
+        .join("");
+
+      const v = state.vehicles.find((x) => x.id === selectedVehicleId);
+      const plateDisplay = v.license_plate ? `${v.license_plate} (${v.plate_state})` : `Not set (${v.plate_state})`;
+
+      profileEl.innerHTML = `
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
+            <div>
+              <div style="font-size:1.05rem; font-weight:700;">${esc(v.year_make_model_trim)}</div>
+              <div style="font-size:0.78rem; color:var(--muted);">Built: ${esc(v.assembly_plant)}</div>
+            </div>
+            <button type="button" class="mini-btn primary" onclick="openMaintModal()">+ Log Service</button>
+          </div>
+
+          <div class="spec-grid">
+            <div class="spec-item full">
+              <div class="spec-label">VIN</div>
+              <div class="copy-row">
+                <div class="spec-val" style="font-family:monospace;">${esc(v.vin)}</div>
+                <button type="button" class="copy-btn" onclick="copyText('${escAttr(v.vin)}', 'VIN')">Copy</button>
+              </div>
+            </div>
+            <div class="spec-item full">
+              <div class="spec-label">License Plate</div>
+              <div class="copy-row">
+                <div class="spec-val">${esc(plateDisplay)}</div>
+                <div style="display:flex; gap:4px;">
+                  ${v.license_plate ? `<button type="button" class="copy-btn" onclick="copyText('${escAttr(v.license_plate)}', 'Plate')">Copy</button>` : ""}
+                  <button type="button" class="copy-btn" onclick="editVehiclePlate('${escAttr(v.id)}')">Edit</button>
+                </div>
+              </div>
+            </div>
+
+            ${specBox("Oil Weight", v.oil_weight_type)}
+            ${specBox("Oil Capacity", v.oil_capacity)}
+            ${specBox("Oil Drain Plug", v.oil_drain_plug_torque, true)}
+            ${specBox("Oil Filter OEM", v.oil_filter_oem)}
+            ${specBox("Aftermarket Filter", v.oil_filter_aftermarket)}
+            ${specBox("Filter Wrench", v.oil_filter_wrench)}
+            ${specBox("Engine Air Filter", v.engine_air_filter_oem)}
+            ${specBox("Cabin Air Filter", v.cabin_air_filter_oem)}
+            ${specBox("Tire Size", v.tire_size)}
+            ${specBox("Tire Pressure", v.tire_pressure)}
+            ${specBox("Spare Tire", v.spare_tire)}
+            ${specBox("Lug Nut Torque", v.lug_nut_torque)}
+            ${specBox("Wiper Blades", v.wiper_blades, true)}
+            ${specBox("Battery", v.battery, true)}
+            ${specBox("Spark Plugs", v.spark_plugs, true)}
+            ${specBox("Key Fob Battery", v.key_fob_battery)}
+            ${specBox("Fuel Type", v.fuel_type)}
+            ${specBox("Engine", v.engine, true)}
+            ${specBox("Transmission", v.transmission, true)}
+            ${specBox("Transmission Fluid", v.transmission_fluid, true)}
+            ${specBox("Coolant", v.coolant, true)}
+            ${specBox("Brake Fluid", v.brake_fluid)}
+            ${specBox("Brake Pads OEM", v.brake_pads_oem, true)}
+          </div>
+        </div>
+      `;
+
+      const vLogs = state.maintenance_logs.filter((l) => l.vehicle_id === v.id);
+      const reminders = vLogs.filter((l) => l.next_due_date || l.next_due_mileage);
+      document.getElementById("vehReminderCount").textContent = reminders.length;
+      const todayStr = getLocalTodayStr();
+
+      remEl.innerHTML = reminders.length
+        ? reminders
+            .map((r) => {
+              const isDateOverdue = r.next_due_date && r.next_due_date < todayStr;
+              return `
+                <div class="item-row" onclick="openMaintModal('${escAttr(r.id)}')" style="cursor:pointer; border-left: 3px solid ${isDateOverdue ? "var(--danger)" : "var(--warning)"};">
+                  <div class="item-content">
+                    <div class="item-title">${esc(r.service_type)}</div>
+                    <div class="item-meta">
+                      ${isDateOverdue ? `<span class="badge overdue">Due</span>` : `<span class="badge kanban">Upcoming</span>`}
+                      ${r.next_due_date ? `<span>📅 ${esc(r.next_due_date)}</span>` : ""}
+                      ${r.next_due_mileage ? `<span>🛣️ ${Number(r.next_due_mileage).toLocaleString()} mi</span>` : ""}
+                    </div>
+                  </div>
+                </div>`;
+            })
+            .join("")
+        : `<div class="card" style="text-align:center; color:var(--muted); font-size:0.84rem; padding:12px;">No reminders set yet. Add a Next Due Date or Mileage when logging a service.</div>`;
+
+      document.getElementById("vehLogCount").textContent = vLogs.length;
+      logsEl.innerHTML = vLogs.length
+        ? vLogs
+            .map(
+              (l) => `
+          <div class="card" onclick="openMaintModal('${escAttr(l.id)}')" style="cursor:pointer;">
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
+              <div class="item-title">${esc(l.service_type)}</div>
+              <div style="font-weight:700; font-size:0.9rem;">$${Number(l.total_cost || 0).toFixed(2)}</div>
+            </div>
+            <div class="item-meta">
+              <span class="badge">${esc(l.service_date)}</span>
+              <span class="badge ${l.performed_by === "DIY" ? "done" : "kanban"}">${esc(l.performed_by)}</span>
+              ${l.odometer ? `<span>🛣️ ${Number(l.odometer).toLocaleString()} mi</span>` : ""}
+            </div>
+            ${l.parts_used ? `<div style="font-size:0.82rem; color:var(--muted); margin-top:4px;">Parts: ${esc(l.parts_used)}</div>` : ""}
+            ${l.notes ? `<div style="font-size:0.82rem; color:var(--muted); margin-top:2px;">${esc(l.notes)}</div>` : ""}
+          </div>`
+            )
+            .join("")
+        : `<div class="empty">No service logs yet for ${esc(v.nickname)}. Tap + Log Service to add one.</div>`;
+    }
+
+    function syncMaintTotal() {
+      const p = parseFloat(document.getElementById("mPartsCost").value || 0);
+      const l = parseFloat(document.getElementById("mLaborCost").value || 0);
+      document.getElementById("mTotalCost").value = (p + l).toFixed(2);
+    }
+
+    function openMaintModal(logId = null) {
+      editingMaintId = logId;
+      document.getElementById("mVehicle").innerHTML = state.vehicles
+        .map((v) => `<option value="${escAttr(v.id)}">${esc(v.nickname)}</option>`)
+        .join("");
+
+      document.getElementById("maintHeading").textContent = logId ? "Edit Service Log" : "Log Maintenance";
+      document.getElementById("mDeleteBtn").style.display = logId ? "inline-block" : "none";
+
+      if (logId) {
+        const l = state.maintenance_logs.find((x) => x.id === logId);
+        document.getElementById("mVehicle").value = l.vehicle_id;
+        document.getElementById("mDate").value = l.service_date || getLocalTodayStr();
+        document.getElementById("mOdometer").value = l.odometer ?? "";
+        document.getElementById("mType").value = l.service_type || "Oil Change";
+        document.getElementById("mPerformedBy").value = l.performed_by || "DIY";
+        document.getElementById("mParts").value = l.parts_used || "";
+        document.getElementById("mPartsCost").value = l.parts_cost ?? "";
+        document.getElementById("mLaborCost").value = l.labor_cost ?? "";
+        document.getElementById("mTotalCost").value = l.total_cost ?? "";
+        document.getElementById("mNextMileage").value = l.next_due_mileage ?? "";
+        document.getElementById("mNextDate").value = l.next_due_date || "";
+        document.getElementById("mNotes").value = l.notes || "";
+      } else {
+        document.getElementById("mVehicle").value = selectedVehicleId || (state.vehicles[0]?.id || "");
+        document.getElementById("mDate").value = getLocalTodayStr();
+        document.getElementById("mOdometer").value = "";
+        document.getElementById("mType").value = "Oil Change";
+        document.getElementById("mPerformedBy").value = "DIY";
+        document.getElementById("mParts").value = "";
+        document.getElementById("mPartsCost").value = "";
+        document.getElementById("mLaborCost").value = "";
+        document.getElementById("mTotalCost").value = "";
+        document.getElementById("mNextMileage").value = "";
+        document.getElementById("mNextDate").value = "";
+        document.getElementById("mNotes").value = "";
+      }
+
+      document.getElementById("maintModal").classList.add("open");
+    }
+
+    async function saveMaintLog() {
+      const payload = {
+        vehicle_id: document.getElementById("mVehicle").value,
+        service_date: document.getElementById("mDate").value || getLocalTodayStr(),
+        odometer: document.getElementById("mOdometer").value || null,
+        service_type: document.getElementById("mType").value,
+        performed_by: document.getElementById("mPerformedBy").value,
+        parts_used: document.getElementById("mParts").value.trim(),
+        parts_cost: Number(document.getElementById("mPartsCost").value || 0),
+        labor_cost: Number(document.getElementById("mLaborCost").value || 0),
+        total_cost: Number(document.getElementById("mTotalCost").value || 0),
+        next_due_mileage: document.getElementById("mNextMileage").value || null,
+        next_due_date: document.getElementById("mNextDate").value || null,
+        notes: document.getElementById("mNotes").value.trim(),
+      };
+      try {
+        if (editingMaintId) {
+          await api(`/api/maintenance/${editingMaintId}`, { method: "PATCH", body: JSON.stringify(payload) });
+        } else {
+          await api("/api/maintenance", { method: "POST", body: JSON.stringify(payload) });
+        }
+        closeModal("maintModal");
+        await loadAll();
+        showToast("Service log saved");
+      } catch (e) {
+        showToast("Error saving log");
+      }
+    }
+
+    async function deleteMaintLog() {
+      if (!editingMaintId) return;
+      try {
+        await api(`/api/maintenance/${editingMaintId}`, { method: "DELETE" });
+        closeModal("maintModal");
+        await loadAll();
+        showToast("Log deleted");
+      } catch (e) {
+        showToast("Error deleting log");
+      }
     }
 
     // ── RENDER: TODAY ─────────────────────────────────────────────
@@ -1032,7 +1455,6 @@
           if (t.is_done) return false;
           if (isTaskFromInactiveCard(t)) return false;
           const earliest = getEarliestTaskDateStr(t);
-          // Show if EITHER Due Date OR Reminder Date is today or past due
           return Boolean(earliest && earliest <= todayStr);
         })
         .sort((a, b) => {
@@ -1087,7 +1509,7 @@
         </div>`;
     }
 
-    // ── RENDER: WEEKLY REVIEW (NEXT 7 DAYS, EXCLUDING TODAY) ──────
+    // ── RENDER: WEEKLY REVIEW ─────────────────────────────────────
     function selectReviewDay(dateStr) {
       selectedReviewDate = selectedReviewDate === dateStr ? null : dateStr;
       renderReview();
