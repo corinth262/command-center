@@ -989,7 +989,42 @@
       </div>
     </div>
   </div>
+  <!-- WEEKLY EVALUATION MODAL -->
+  <div class="modal-backdrop" id="weeklyReviewModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h2 id="wrModalTitle">Weekly Evaluation</h2>
+        <button class="icon-btn" type="button" onclick="closeModal('weeklyReviewModal')">✕</button>
+      </div>
 
+      <label for="wrRating">Week Rating</label>
+      <select id="wrRating">
+        <option>Great</option>
+        <option>OK</option>
+        <option>Meh</option>
+        <option>Not Good</option>
+      </select>
+
+      <label for="wrRecap">Weekly Recap</label>
+      <textarea id="wrRecap" rows="3" placeholder="How did this week go overall?"></textarea>
+
+      <label for="wrWell">What Went Well</label>
+      <textarea id="wrWell" rows="3" placeholder="Wins, habits, things that clicked..."></textarea>
+
+      <label for="wrBad">What Didn't Go Well & Fix</label>
+      <textarea id="wrBad" rows="3" placeholder="Friction, misses, and how to fix next week..."></textarea>
+
+      <label for="wrNext">Next Week Goals</label>
+      <textarea id="wrNext" rows="3" placeholder="What I want to accomplish next week..."></textarea>
+
+      <div id="wrModalStatus" style="font-size:0.8rem; color:var(--muted); margin-top:8px;"></div>
+
+      <div class="btn-row">
+        <button id="wrSaveBtn" type="button" class="btn btn-secondary">Save Only</button>
+        <button id="wrCoachBtn" type="button" class="btn btn-primary">Generate Gemini & Save</button>
+      </div>
+    </div>
+  </div>
   <div class="toast" id="toast"></div>
 
   <script>
@@ -1599,193 +1634,251 @@
       }
     }
 
+let currentWeekKey = null;
+    let currentWeeklyReview = null;
+
+    function getCurrentMondayKey() {
+      const now = new Date();
+      const day = now.getDay(); // 0 = Sun, 1 = Mon...
+      const diff = day === 0 ? -6 : 1 - day;
+      const mon = new Date(now.getFullYear(), now.getMonth(), now.getDate() + diff);
+      const off = mon.getTimezoneOffset() * 60000;
+      return new Date(mon.getTime() - off).toISOString().slice(0, 10);
+    }
+
+    function getWeeklyMetrics() {
+      const cards = state.kanban_cards || [];
+      const tasks = state.tasks || [];
+      const kanban_done = cards.filter((c) => c.status === "done").length;
+      const kanban_missed = cards.filter((c) => c.status === "missed").length;
+      const kanban_skipped = cards.filter((c) => c.status === "skipped").length;
+      const tNonK = tasks.filter((t) => !t.parent_card_id && !t.kanban_card_id);
+      const tasks_on_time = tNonK.filter((t) => t.is_done && !t.completed_late).length;
+      const tasks_late = tNonK.filter((t) => t.is_done && t.completed_late).length;
+      const tasks_skipped = tNonK.filter((t) => t.skipped).length;
+      const total_done = kanban_done + tasks.filter((t) => t.is_done).length;
+      const on_time_pct =
+        tasks_on_time + tasks_late
+          ? Math.round((tasks_on_time / (tasks_on_time + tasks_late)) * 100)
+          : 0;
+      return {
+        kanban_done,
+        kanban_missed,
+        kanban_skipped,
+        tasks_on_time,
+        tasks_late,
+        tasks_skipped,
+        total_done,
+        on_time_pct,
+      };
+    }
+
+    const COACH_CACHE_KEY = "cc_weekly_review_coach";
+
+    function renderCoachOutput(outEl, coach) {
+      if (!outEl || !coach) return;
+
+      let obj = coach;
+      if (typeof coach === "string") {
+        const trimmed = coach.trim();
+        if (!trimmed) return;
+        try {
+          obj = JSON.parse(trimmed);
+        } catch (_) {
+          outEl.textContent = trimmed;
+          return;
+        }
+      }
+
+      const data = obj?.data && typeof obj.data === "object" ? obj.data : obj;
+      if (
+        data &&
+        (data.refined_recap || Array.isArray(data.tips) || Array.isArray(data.adjustments))
+      ) {
+        const listHtml = (arr) =>
+          Array.isArray(arr) && arr.length
+            ? `<ul style="margin:6px 0 0;padding-left:18px;">${arr
+                .map((x) => `<li style="margin-bottom:4px;">${esc(x)}</li>`)
+                .join("")}</ul>`
+            : `<div style="color:var(--muted);font-size:0.85rem;">None</div>`;
+
+        outEl.innerHTML = `
+          <div style="font-family:inherit;white-space:normal;display:grid;gap:10px;margin-top:8px;">
+            ${
+              data.refined_recap
+                ? `<div><div class="spec-label">Refined Recap</div><div style="font-size:0.9rem;line-height:1.45;">${esc(
+                    data.refined_recap
+                  )}</div></div>`
+                : ""
+            }
+            <div><div class="spec-label">Tips</div>${listHtml(data.tips)}</div>
+            <div><div class="spec-label">Adjustments</div>${listHtml(data.adjustments)}</div>
+          </div>`;
+      } else {
+        outEl.textContent =
+          typeof data === "string" ? data : JSON.stringify(data, null, 2);
+      }
+    }
+
+    function openWeeklyReviewModal() {
+      const wk = getCurrentMondayKey();
+      currentWeekKey = wk;
+      const titleEl = document.getElementById("wrModalTitle");
+      if (titleEl) titleEl.textContent = `Weekly Evaluation (${wk})`;
+      const statusEl = document.getElementById("wrModalStatus");
+      if (statusEl) statusEl.textContent = "";
+
+      const r = currentWeeklyReview || {};
+      const setVal = (id, v) => {
+        const el = document.getElementById(id);
+        if (el) el.value = v || "";
+      };
+      setVal("wrRating", r.rating || "Great");
+      setVal("wrRecap", r.recap || "");
+      setVal("wrWell", r.went_well || "");
+      setVal("wrBad", r.didnt_go_well || "");
+      setVal("wrNext", r.next_week_goals || "");
+
+      document.getElementById("weeklyReviewModal").classList.add("open");
+    }
+
     function renderWeeklyReviewPanel() {
       const el = document.getElementById("weeklyReviewPanel");
       if (!el) return;
-
-      const cards = state.kanban_cards || [];
-      const tasks = state.tasks || [];
-
-      const kDone = cards.filter((c) => c.status === "done").length;
-      const kMissed = cards.filter((c) => c.status === "missed").length;
-      const kSkip = cards.filter((c) => c.status === "skipped").length;
-
-      const tNonK = tasks.filter((t) => !t.kanban_card_id);
-      const tOnTime = tNonK.filter((t) => t.is_done && !t.completed_late).length;
-      const tLate = tNonK.filter((t) => t.is_done && t.completed_late).length;
-      const tSkip = tNonK.filter((t) => t.skipped).length;
-
-      const tTotal =
-        cards.filter((c) => c.is_done || c.status === "done").length +
-        tasks.filter((t) => t.is_done).length;
-      const onTimePct =
-        tOnTime + tLate ? Math.round((tOnTime / (tOnTime + tLate)) * 100) : 0;
+      const wk = currentWeekKey || getCurrentMondayKey();
+      const m = getWeeklyMetrics();
+      const hasCoach = Boolean(
+        currentWeeklyReview?.ai_coaching || localStorage.getItem(COACH_CACHE_KEY)
+      );
 
       el.innerHTML = `
         <div class="card">
-          <h3>Weekly Evaluation</h3>
-          <select id="wrRating">
-            <option>Great</option>
-            <option>OK</option>
-            <option>Meh</option>
-            <option>Not Good</option>
-          </select>
-          <textarea id="wrRecap" placeholder="Weekly recap..."></textarea>
-          <textarea id="wrWell" placeholder="What went well..."></textarea>
-          <textarea id="wrBad" placeholder="What didn't go well & fix..."></textarea>
-          <textarea id="wrNext" placeholder="What I want to accomplish next week..."></textarea>
-          <button id="wrSaveBtn" type="button">Save Review</button>
-          <button id="wrCoachBtn" type="button">Gemini Coach</button>
-          <pre id="wrCoachOut"></pre>
-          <div>
-            Kanban: ${kDone} done / ${kMissed} missed / ${kSkip} skipped |
-            Non-Kanban: ${tOnTime} on-time / ${tLate} late / ${tSkip} skipped |
-            Total Done: ${tTotal} | On-Time: ${onTimePct}%
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+            <div>
+              <h3 style="margin:0; font-size:1rem;">Weekly Review</h3>
+              <div style="font-size:0.76rem; color:var(--muted);">Week of ${esc(wk)}</div>
+            </div>
+            <button type="button" class="mini-btn primary" onclick="openWeeklyReviewModal()">
+              ${hasCoach ? "Edit Evaluation" : "+ Start Evaluation"}
+            </button>
           </div>
-          <svg id="wrTrendSvg" viewBox="0 0 300 70" style="width:100%;height:70px">
-            <polyline fill="none" stroke="currentColor" stroke-width="2" points="10,55 85,35 160,45 235,20 290,25" />
-          </svg>
+          <div id="wrCoachOut" style="margin-top:8px;">
+            <div style="font-size:0.86rem; color:var(--muted);">
+              No Gemini review saved for this week yet. Tap <strong>+ Start Evaluation</strong> to log your week.
+            </div>
+          </div>
+          <div style="font-size:0.75rem; color:var(--muted); margin-top:12px; padding-top:8px; border-top:1px solid var(--border);">
+            Kanban: ${m.kanban_done} done / ${m.kanban_missed} missed / ${m.kanban_skipped} skipped ·
+            Tasks: ${m.tasks_on_time} on-time / ${m.tasks_late} late ·
+            Total Done: ${m.total_done} · On-Time: ${m.on_time_pct}%
+          </div>
         </div>
       `;
-    }
-const COACH_CACHE_KEY = "cc_weekly_review_coach";
 
-function renderCoachOutput(outEl, coach) {
-  if (!outEl || !coach) return;
-
-  let obj = coach;
-  if (typeof coach === "string") {
-    const trimmed = coach.trim();
-    if (!trimmed) return;
-    try {
-      obj = JSON.parse(trimmed);
-    } catch (_) {
-      outEl.textContent = trimmed;
-      return;
-    }
-  }
-
-  const data = obj?.data && typeof obj.data === "object" ? obj.data : obj;
-  if (data && (data.refined_recap || Array.isArray(data.tips) || Array.isArray(data.adjustments))) {
-    const listHtml = (arr) =>
-      Array.isArray(arr) && arr.length
-        ? `<ul style="margin:6px 0 0;padding-left:18px;">${arr.map((x) => `<li style="margin-bottom:4px;">${esc(x)}</li>`).join("")}</ul>`
-        : `<div style="color:var(--muted);font-size:0.85rem;">None</div>`;
-
-    outEl.innerHTML = `
-      <div style="font-family:inherit;white-space:normal;display:grid;gap:10px;margin-top:8px;">
-        ${data.refined_recap ? `<div><div class="spec-label">Refined Recap</div><div style="font-size:0.9rem;line-height:1.45;">${esc(data.refined_recap)}</div></div>` : ""}
-        <div><div class="spec-label">Tips</div>${listHtml(data.tips)}</div>
-        <div><div class="spec-label">Adjustments</div>${listHtml(data.adjustments)}</div>
-      </div>`;
-  } else {
-    outEl.textContent = JSON.stringify(data, null, 2);
-  }
-}
-    document.addEventListener("click", async (e) => {
-  if (e.target?.id !== "wrCoachBtn") return;
-  const outEl = document.getElementById("wrCoachOut");
-  if (outEl) outEl.textContent = "Asking Gemini Coach...";
-  try {
-    const payload = {
-      rating: document.getElementById("wrRating")?.value || "",
-      recap: document.getElementById("wrRecap")?.value || "",
-      went_well: document.getElementById("wrWell")?.value || "",
-      didnt_go_well: document.getElementById("wrBad")?.value || "",
-      next_week_goals: document.getElementById("wrNext")?.value || "",
-    };
-    const data = await callApiAi("review", payload);
-    if (!outEl) return;
-    localStorage.setItem(COACH_CACHE_KEY, JSON.stringify(data));
-    renderCoachOutput(outEl, data);
-    const obj = data?.data && typeof data.data === "object" ? data.data : data;
-    if (obj && (obj.refined_recap || Array.isArray(obj.tips) || Array.isArray(obj.adjustments))) {
-      const listHtml = (arr) =>
-        Array.isArray(arr) && arr.length
-          ? `<ul style="margin:6px 0 0;padding-left:18px;">${arr.map((x) => `<li style="margin-bottom:4px;">${esc(x)}</li>`).join("")}</ul>`
-          : `<div style="color:var(--muted);font-size:0.85rem;">None</div>`;
-
-      outEl.innerHTML = `
-        <div style="font-family:inherit;white-space:normal;display:grid;gap:10px;margin-top:8px;">
-          ${obj.refined_recap ? `<div><div class="spec-label">Refined Recap</div><div style="font-size:0.9rem;line-height:1.45;">${esc(obj.refined_recap)}</div></div>` : ""}
-          <div><div class="spec-label">Tips</div>${listHtml(obj.tips)}</div>
-          <div><div class="spec-label">Adjustments</div>${listHtml(obj.adjustments)}</div>
-        </div>`;
-    } else {
-      outEl.textContent = typeof obj === "string" ? obj : JSON.stringify(obj, null, 2);
-    }
-  } catch (err) {
-    if (outEl) outEl.textContent = `Error: ${err.message}`;
-  }
-});
-
-    document.addEventListener("click", async (e) => {
-      if (e.target?.id !== "wrSaveBtn") return;
       const outEl = document.getElementById("wrCoachOut");
+      const coachSource =
+        (currentWeeklyReview && currentWeeklyReview.week_key === wk && currentWeeklyReview.ai_coaching) ||
+        localStorage.getItem(COACH_CACHE_KEY);
+      if (outEl && coachSource) {
+        renderCoachOutput(outEl, coachSource);
+      }
+    }
+
+    async function saveWeeklyReviewToD1(aiCoachingStr = "") {
+      const wk = getCurrentMondayKey();
+      const metrics = getWeeklyMetrics();
       const entry = {
-        week_key: new Date().toISOString().slice(0, 10),
+        week_key: wk,
         rating: document.getElementById("wrRating")?.value || "",
         recap: document.getElementById("wrRecap")?.value || "",
         went_well: document.getElementById("wrWell")?.value || "",
         didnt_go_well: document.getElementById("wrBad")?.value || "",
         next_week_goals: document.getElementById("wrNext")?.value || "",
-        ai_coaching: outEl?.textContent || "",
+        ai_coaching: aiCoachingStr || "",
+        metrics,
         updated_at: new Date().toISOString(),
       };
-      localStorage.setItem("cc_weekly_review_latest", JSON.stringify(entry));
-      if (outEl) outEl.textContent = `Saving (${entry.week_key})...`;
+      const res = await fetch(`${API_BASE}/api/weekly-review`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(entry),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.error || "Save failed");
+
+      currentWeekKey = data.week_key || wk;
+      currentWeeklyReview = data.review || entry;
+      if (currentWeeklyReview.ai_coaching) {
+        localStorage.setItem(COACH_CACHE_KEY, currentWeeklyReview.ai_coaching);
+      }
+      localStorage.setItem("cc_weekly_review_latest", JSON.stringify(currentWeeklyReview));
+      return currentWeeklyReview;
+    }
+
+    document.addEventListener("click", async (e) => {
+      if (e.target?.id !== "wrCoachBtn") return;
+      const statusEl = document.getElementById("wrModalStatus");
+      if (statusEl) statusEl.textContent = "Generating Gemini coaching and saving...";
       try {
-        const res = await fetch(`${API_BASE}/api/weekly-review`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(entry),
-        });
-        const data = await res.json();
-        if (!res.ok || !data.ok) throw new Error(data.error || "Save failed");
-        if (outEl) outEl.textContent = `Saved to D1 (${entry.week_key}).`;
+        const payload = {
+          rating: document.getElementById("wrRating")?.value || "",
+          recap: document.getElementById("wrRecap")?.value || "",
+          went_well: document.getElementById("wrWell")?.value || "",
+          didnt_go_well: document.getElementById("wrBad")?.value || "",
+          next_week_goals: document.getElementById("wrNext")?.value || "",
+        };
+        const aiData = await callApiAi("review", payload);
+        const coachJson = JSON.stringify(aiData);
+        localStorage.setItem(COACH_CACHE_KEY, coachJson);
+        await saveWeeklyReviewToD1(coachJson);
+        closeModal("weeklyReviewModal");
+        renderWeeklyReviewPanel();
+        showToast("Gemini review saved to D1!");
       } catch (err) {
-        if (outEl) outEl.textContent = `Saved locally; D1 error: ${err.message}`;
+        if (statusEl) statusEl.textContent = `Error: ${err.message}`;
+      }
+    });
+
+    document.addEventListener("click", async (e) => {
+      if (e.target?.id !== "wrSaveBtn") return;
+      const statusEl = document.getElementById("wrModalStatus");
+      if (statusEl) statusEl.textContent = "Saving to D1...";
+      try {
+        await saveWeeklyReviewToD1(currentWeeklyReview?.ai_coaching || "");
+        closeModal("weeklyReviewModal");
+        renderWeeklyReviewPanel();
+        showToast("Weekly evaluation saved");
+      } catch (err) {
+        if (statusEl) statusEl.textContent = `Save error: ${err.message}`;
       }
     });
 
     async function loadLatestWeeklyReview() {
       if (weeklyReviewLoaded) return;
-      const panel = document.getElementById("weeklyReviewPanel");
-      if (panel && panel.contains(document.activeElement)) return;
+      const wk = getCurrentMondayKey();
+      currentWeekKey = wk;
 
       let review = null;
       try {
-        const res = await fetch(`${API_BASE}/api/weekly-review`);
+        const res = await fetch(`${API_BASE}/api/weekly-review?week_key=${encodeURIComponent(wk)}`);
         const data = await res.json();
         if (res.ok && data.ok && data.review) review = data.review;
       } catch (_) {}
 
-      if (!review) {
+      if (review) {
+        currentWeeklyReview = review;
+        if (review.ai_coaching) {
+          localStorage.setItem(COACH_CACHE_KEY, review.ai_coaching);
+        }
+      } else {
         try {
-          review = JSON.parse(localStorage.getItem("cc_weekly_review_latest") || "null");
+          const cached = JSON.parse(localStorage.getItem("cc_weekly_review_latest") || "null");
+          if (cached && cached.week_key === wk) currentWeeklyReview = cached;
         } catch (_) {}
       }
-      if (!review) return;
 
-      const setVal = (id, v) => {
-        const el = document.getElementById(id);
-        if (el && v !== undefined && v !== null) el.value = v;
-      };
-      setVal("wrRating", review.rating);
-      setVal("wrRecap", review.recap);
-      setVal("wrWell", review.went_well);
-      setVal("wrBad", review.didnt_go_well);
-      setVal("wrNext", review.next_week_goals);
-      const outEl = document.getElementById("wrCoachOut");
-      const cachedCoach = localStorage.getItem(COACH_CACHE_KEY);
-      if (outEl) {
-        if (cachedCoach) {
-          renderCoachOutput(outEl, cachedCoach);
-        } else if (review.ai_coaching) {
-          renderCoachOutput(outEl, review.ai_coaching);
-        }
-      }
       weeklyReviewLoaded = true;
+      renderWeeklyReviewPanel();
     }
 
     function renderReview() {
