@@ -621,6 +621,14 @@
         <button class="pill" data-vtype="idea" onclick="setVaultType('idea')">Ideas</button>
       </div>
       <div id="vaultList"></div>
+      <div class="section-title" style="margin-top: 20px;">
+        <span>Recipes</span>
+        <span id="recipeCount">0</span>
+      </div>
+      <div style="display:flex; gap:8px; margin-bottom:10px; flex-wrap:wrap;">
+        <button type="button" class="mini-btn primary" onclick="openRecipeModal()">+ Add / Extract Recipe</button>
+      </div>
+      <div id="recipesList"></div>
     </section>
 
     <!-- TAB 6: VEHICLES -->
@@ -989,6 +997,65 @@
       </div>
     </div>
   </div>
+  <!-- RECIPE MODAL -->
+  <div class="modal-backdrop" id="recipeModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h2 id="recipeModalTitle">Recipe</h2>
+        <button class="icon-btn" type="button" onclick="closeModal('recipeModal')">✕</button>
+      </div>
+
+      <label for="recRawInput">Paste Raw Recipe / Text / URL (Optional — Gemini Extract)</label>
+      <textarea id="recRawInput" rows="4" placeholder="Paste ingredients + steps or recipe text, then tap Extract with Gemini..."></textarea>
+      <div class="btn-row" style="margin-top:6px;">
+        <button type="button" class="btn btn-secondary" onclick="extractRecipeWithGemini()">✨ Extract with Gemini</button>
+      </div>
+
+      <label for="recTitle">Title</label>
+      <input type="text" id="recTitle" placeholder="e.g. Chicken Fajitas" />
+
+      <div class="two-col">
+        <div>
+          <label for="recCategory">Category</label>
+          <input type="text" id="recCategory" placeholder="Dinner" />
+        </div>
+        <div>
+          <label for="recServings">Servings</label>
+          <input type="text" id="recServings" placeholder="e.g. 4" />
+        </div>
+      </div>
+
+      <div class="two-col">
+        <div>
+          <label for="recPrep">Prep Time</label>
+          <input type="text" id="recPrep" placeholder="e.g. 15 min" />
+        </div>
+        <div>
+          <label for="recCook">Cook Time</label>
+          <input type="text" id="recCook" placeholder="e.g. 25 min" />
+        </div>
+      </div>
+
+      <label for="recIngredients">Ingredients (one per line)</label>
+      <textarea id="recIngredients" rows="5" placeholder="2 lbs chicken breast
+1 cup salsa
+1 tsp cumin"></textarea>
+
+      <label for="recInstructions">Instructions (one step per line; inline amounts supported)</label>
+      <textarea id="recInstructions" rows="5" placeholder="Season chicken (1 tsp cumin) and sear..."></textarea>
+
+      <label for="recNotes">Notes</label>
+      <textarea id="recNotes" rows="2" placeholder="Optional tips or swaps..."></textarea>
+
+      <div id="recipeModalStatus" style="font-size:0.8rem; color:var(--muted); margin-top:8px;"></div>
+
+      <div class="btn-row">
+        <button type="button" class="btn btn-danger" id="recArchiveBtn" style="display:none;" onclick="archiveRecipe()">Archive</button>
+        <button type="button" class="btn btn-secondary" id="recGroceryBtn" style="display:none;" onclick="exportRecipeToGrocery()">🛒 To Grocery List</button>
+        <button type="button" class="btn btn-primary" onclick="saveRecipe()">Save Recipe</button>
+      </div>
+    </div>
+  </div>
   <!-- WEEKLY EVALUATION MODAL -->
   <div class="modal-backdrop" id="weeklyReviewModal">
     <div class="modal">
@@ -1056,6 +1123,7 @@
       notes: [],
       vehicles: [],
       maintenance_logs: [],
+      recipes: [],
     };
 
     let activeTab = "today";
@@ -1227,6 +1295,7 @@
           notes: data.notes || [],
           vehicles: data.vehicles || [],
           maintenance_logs: data.maintenance_logs || [],
+          recipes: data.recipes || [],
         };
         if (!selectedVehicleId && state.vehicles.length) {
           selectedVehicleId = state.vehicles[0].id;
@@ -1246,6 +1315,7 @@
       renderReview();
       renderVault();
       renderVehicles();
+      renderRecipes();
     }
 
     function handleFabClick() {
@@ -2091,6 +2161,189 @@ renderCoachOutput(
             })
             .join("")
         : `<div class="empty">Your vault is empty. Tap + to add a note or idea.</div>`;
+    }
+    let editingRecipeId = null;
+
+    function parseJsonArray(val) {
+      if (Array.isArray(val)) return val.map((x) => String(x || "").trim()).filter(Boolean);
+      if (typeof val !== "string" || !val.trim()) return [];
+      try {
+        const parsed = JSON.parse(val);
+        if (Array.isArray(parsed)) return parsed.map((x) => String(x || "").trim()).filter(Boolean);
+      } catch (_) {}
+      return val.split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
+    }
+
+    function renderRecipes() {
+      const countEl = document.getElementById("recipeCount");
+      const listEl = document.getElementById("recipesList");
+      if (!listEl) return;
+
+      const recipes = state.recipes || [];
+      if (countEl) countEl.textContent = recipes.length;
+
+      if (!recipes.length) {
+        listEl.innerHTML = `<div class="empty">No recipes saved yet. Tap + Add / Extract Recipe.</div>`;
+        return;
+      }
+
+      listEl.innerHTML = recipes
+        .map((r) => {
+          const ingredients = parseJsonArray(r.ingredients_json);
+          const steps = parseJsonArray(r.instructions_json);
+          return `
+            <div class="card" onclick="openRecipeModal('${escAttr(r.id)}')" style="cursor:pointer;">
+              <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
+                <div class="item-title">${esc(r.title)}</div>
+                <button type="button" class="mini-btn" onclick="event.stopPropagation(); exportRecipeToGrocery('${escAttr(r.id)}')">🛒 List</button>
+              </div>
+              <div class="item-meta">
+                ${r.category ? `<span class="badge">${esc(r.category)}</span>` : ""}
+                ${r.servings ? `<span>🍽️ ${esc(r.servings)}</span>` : ""}
+                ${r.prep_time ? `<span>Prep: ${esc(r.prep_time)}</span>` : ""}
+                ${r.cook_time ? `<span>Cook: ${esc(r.cook_time)}</span>` : ""}
+                <span>${ingredients.length} ingredients · ${steps.length} steps</span>
+              </div>
+              ${
+                steps.length
+                  ? `<ol style="margin:8px 0 0; padding-left:20px; font-size:0.84rem; color:var(--muted);">
+                      ${steps.slice(0, 3).map((s) => `<li style="margin-bottom:3px;">${esc(s)}</li>`).join("")}
+                      ${steps.length > 3 ? `<li>…and ${steps.length - 3} more steps</li>` : ""}
+                    </ol>`
+                  : ""
+              }
+            </div>`;
+        })
+        .join("");
+    }
+
+    function openRecipeModal(recipeId = null) {
+      editingRecipeId = recipeId;
+      const r = recipeId ? (state.recipes || []).find((x) => x.id === recipeId) : null;
+
+      document.getElementById("recipeModalTitle").textContent = r ? "Edit Recipe" : "Add / Extract Recipe";
+      document.getElementById("recArchiveBtn").style.display = r ? "inline-block" : "none";
+      document.getElementById("recGroceryBtn").style.display = r ? "inline-block" : "none";
+      document.getElementById("recipeModalStatus").textContent = "";
+
+      document.getElementById("recRawInput").value = r?.source_text || "";
+      document.getElementById("recTitle").value = r?.title || "";
+      document.getElementById("recCategory").value = r?.category || "Dinner";
+      document.getElementById("recServings").value = r?.servings || "";
+      document.getElementById("recPrep").value = r?.prep_time || "";
+      document.getElementById("recCook").value = r?.cook_time || "";
+      document.getElementById("recIngredients").value = parseJsonArray(r?.ingredients_json).join("\n");
+      document.getElementById("recInstructions").value = parseJsonArray(r?.instructions_json).join("\n");
+      document.getElementById("recNotes").value = r?.notes || "";
+
+      document.getElementById("recipeModal").classList.add("open");
+    }
+
+    async function extractRecipeWithGemini() {
+      const raw = document.getElementById("recRawInput").value.trim();
+      const statusEl = document.getElementById("recipeModalStatus");
+      if (!raw) {
+        if (statusEl) statusEl.textContent = "Paste recipe text first.";
+        return;
+      }
+      if (statusEl) statusEl.textContent = "Extracting recipe with Gemini...";
+      try {
+        const data = await callApiAi("recipe", { text: raw });
+        if (data.title) document.getElementById("recTitle").value = data.title;
+        if (data.category) document.getElementById("recCategory").value = data.category;
+        if (data.servings) document.getElementById("recServings").value = data.servings;
+        if (data.prep_time) document.getElementById("recPrep").value = data.prep_time;
+        if (data.cook_time) document.getElementById("recCook").value = data.cook_time;
+        if (Array.isArray(data.ingredients)) {
+          document.getElementById("recIngredients").value = data.ingredients.join("\n");
+        }
+        if (Array.isArray(data.instructions)) {
+          document.getElementById("recInstructions").value = data.instructions.join("\n");
+        }
+        if (statusEl) statusEl.textContent = "Extracted! Review and tap Save Recipe.";
+      } catch (err) {
+        if (statusEl) statusEl.textContent = `Extract error: ${err.message}`;
+      }
+    }
+
+    async function saveRecipe() {
+      const lines = (id) =>
+        (document.getElementById(id)?.value || "")
+          .split(/\r?\n/)
+          .map((x) => x.trim())
+          .filter(Boolean);
+
+      const payload = {
+        title: document.getElementById("recTitle").value.trim() || "Untitled Recipe",
+        category: document.getElementById("recCategory").value.trim() || "Dinner",
+        servings: document.getElementById("recServings").value.trim(),
+        prep_time: document.getElementById("recPrep").value.trim(),
+        cook_time: document.getElementById("recCook").value.trim(),
+        source_text: document.getElementById("recRawInput").value.trim(),
+        ingredients: lines("recIngredients"),
+        instructions: lines("recInstructions"),
+        notes: document.getElementById("recNotes").value.trim(),
+      };
+
+      try {
+        if (editingRecipeId) {
+          await api(`/api/recipes/${editingRecipeId}`, {
+            method: "PATCH",
+            body: JSON.stringify(payload),
+          });
+        } else {
+          await api("/api/recipes", {
+            method: "POST",
+            body: JSON.stringify(payload),
+          });
+        }
+        closeModal("recipeModal");
+        await loadAll();
+        showToast("Recipe saved");
+      } catch (err) {
+        showToast("Error saving recipe");
+      }
+    }
+
+    async function archiveRecipe() {
+      if (!editingRecipeId) return;
+      try {
+        await api(`/api/recipes/${editingRecipeId}`, {
+          method: "PATCH",
+          body: JSON.stringify({ is_archived: 1 }),
+        });
+        closeModal("recipeModal");
+        await loadAll();
+        showToast("Recipe archived");
+      } catch (err) {
+        showToast("Error archiving recipe");
+      }
+    }
+
+    async function exportRecipeToGrocery(recipeId = null) {
+      const id = recipeId || editingRecipeId;
+      const r = (state.recipes || []).find((x) => x.id === id);
+      if (!r) return;
+      const ingredients = parseJsonArray(r.ingredients_json);
+      if (!ingredients.length) {
+        showToast("No ingredients to export");
+        return;
+      }
+      try {
+        for (const item of ingredients) {
+          await api("/api/tasks", {
+            method: "POST",
+            body: JSON.stringify({
+              title: `${item} (${r.title})`,
+              category: "Grocery List",
+            }),
+          });
+        }
+        await loadAll();
+        showToast(`Added ${ingredients.length} items to Grocery List`);
+      } catch (err) {
+        showToast("Error exporting to Grocery List");
+      }
     }
 
     // ── SCORECARD MODAL ───────────────────────────────────────────
