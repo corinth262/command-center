@@ -533,6 +533,44 @@
       pointer-events: none;
       transition: opacity 0.2s ease;
     }
+    .cook-modal {
+      max-width: 100%;
+      width: 100%;
+      height: 100vh;
+      max-height: 100vh;
+      border-radius: 0;
+      padding: 18px 18px 36px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .cook-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .cook-steps {
+      list-style: disc;
+      padding-left: 24px;
+      margin: 0;
+      display: grid;
+      gap: 12px;
+    }
+    .cook-steps li {
+      font-size: 1.08rem;
+      line-height: 1.55;
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      cursor: pointer;
+    }
+    .cook-steps li.done-step {
+      opacity: 0.45;
+      text-decoration: line-through;
+    }
     .toast.show { opacity: 1; }
     .empty { text-align: center; color: var(--muted); padding: 24px 12px; font-size: 0.9rem; }
   </style>
@@ -1046,7 +1084,9 @@
 
       <label for="recNotes">Notes</label>
       <textarea id="recNotes" rows="2" placeholder="Optional tips or swaps..."></textarea>
-
+      <div class="btn-row" style="margin-top:8px;">
+     <button type="button" class="btn btn-secondary" onclick="openCookModeFromModal()">🍳 Full-Screen Cook Mode</button>
+     </div>
       <div id="recipeModalStatus" style="font-size:0.8rem; color:var(--muted); margin-top:8px;"></div>
 
       <div class="btn-row">
@@ -1054,6 +1094,34 @@
         <button type="button" class="btn btn-secondary" id="recGroceryBtn" style="display:none;" onclick="exportRecipeToGrocery()">🛒 To Grocery List</button>
         <button type="button" class="btn btn-primary" onclick="saveRecipe()">Save Recipe</button>
       </div>
+    </div>
+  </div>
+  <!-- COOK MODE MODAL -->
+  <div class="modal-backdrop" id="cookModeModal">
+    <div class="modal cook-modal">
+      <div class="modal-header">
+        <h2 id="cookTitle">Cook Mode</h2>
+        <button class="icon-btn" type="button" onclick="closeCookMode()">✕</button>
+      </div>
+
+      <div class="cook-toolbar">
+        <span class="badge" id="cookMeta"></span>
+        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+          <button type="button" class="mini-btn primary" id="wakeLockBtn" onclick="toggleWakeLock()">Keep Screen On: ON</button>
+          <button type="button" class="mini-btn" onclick="resetCookChecks()">Reset Checks</button>
+        </div>
+      </div>
+      <div id="wakeLockStatus" style="font-size:0.78rem; color:var(--muted);"></div>
+
+      <details class="card" style="margin:0; padding:10px 12px;">
+        <summary style="font-weight:700; cursor:pointer;">Ingredients</summary>
+        <ul id="cookIngredients" style="margin:8px 0 0; padding-left:20px; display:grid; gap:6px;"></ul>
+      </details>
+
+      <div class="section-title" style="margin:4px 0 0;">
+        <span>Steps (tap to check off)</span>
+      </div>
+      <ul class="cook-steps" id="cookStepsList" style="overflow-y:auto; flex:1;"></ul>
     </div>
   </div>
   <!-- WEEKLY EVALUATION MODAL -->
@@ -2174,6 +2242,25 @@ renderCoachOutput(
       return val.split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
     }
 
+    function parseRecipeSteps(val) {
+      const rawItems = parseJsonArray(val);
+      const expanded = [];
+      for (const item of rawItems) {
+        const cleaned = item.replace(/^(step\s*\d+[:.)-]?\s*|\d+[.)]\s*)/i, "").trim();
+        if (!cleaned) continue;
+        if (rawItems.length === 1 && cleaned.length > 220) {
+          const sentences = cleaned.match(/[^.!?]+[.!?]+(\s|$)/g) || [cleaned];
+          for (const s of sentences) {
+            const part = s.trim();
+            if (part) expanded.push(part);
+          }
+        } else {
+          expanded.push(cleaned);
+        }
+      }
+      return expanded;
+    }
+
     function renderRecipes() {
       const countEl = document.getElementById("recipeCount");
       const listEl = document.getElementById("recipesList");
@@ -2190,12 +2277,15 @@ renderCoachOutput(
       listEl.innerHTML = recipes
         .map((r) => {
           const ingredients = parseJsonArray(r.ingredients_json);
-          const steps = parseJsonArray(r.instructions_json);
+          const steps = parseRecipeSteps(r.instructions_json);
           return `
             <div class="card" onclick="openRecipeModal('${escAttr(r.id)}')" style="cursor:pointer;">
               <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
                 <div class="item-title">${esc(r.title)}</div>
-                <button type="button" class="mini-btn" onclick="event.stopPropagation(); exportRecipeToGrocery('${escAttr(r.id)}')">🛒 List</button>
+                <div style="display:flex; gap:6px;">
+                  <button type="button" class="mini-btn primary" onclick="event.stopPropagation(); openCookMode('${escAttr(r.id)}')">🍳 Cook</button>
+                  <button type="button" class="mini-btn" onclick="event.stopPropagation(); exportRecipeToGrocery('${escAttr(r.id)}')">🛒 List</button>
+                </div>
               </div>
               <div class="item-meta">
                 ${r.category ? `<span class="badge">${esc(r.category)}</span>` : ""}
@@ -2206,10 +2296,9 @@ renderCoachOutput(
               </div>
               ${
                 steps.length
-                  ? `<ol style="margin:8px 0 0; padding-left:20px; font-size:0.84rem; color:var(--muted);">
-                      ${steps.slice(0, 3).map((s) => `<li style="margin-bottom:3px;">${esc(s)}</li>`).join("")}
-                      ${steps.length > 3 ? `<li>…and ${steps.length - 3} more steps</li>` : ""}
-                    </ol>`
+                  ? `<ul style="margin:8px 0 0; padding-left:20px; font-size:0.86rem; color:var(--muted);">
+                      ${steps.map((s) => `<li style="margin-bottom:4px;">${esc(s)}</li>`).join("")}
+                    </ul>`
                   : ""
               }
             </div>`;
@@ -2346,7 +2435,131 @@ renderCoachOutput(
         showToast("Error exporting to Grocery List");
       }
     }
+let wakeLockSentinel = null;
+    let wakeLockDesired = true;
+    let activeCookRecipeId = null;
 
+    function setWakeLockStatus(msg) {
+      const el = document.getElementById("wakeLockStatus");
+      if (el) el.textContent = msg;
+      const btn = document.getElementById("wakeLockBtn");
+      if (btn) btn.textContent = `Keep Screen On: ${wakeLockDesired ? "ON" : "OFF"}`;
+    }
+
+    async function requestScreenWakeLock() {
+      if (!wakeLockDesired) return;
+      if (!("wakeLock" in navigator) || typeof navigator.wakeLock.request !== "function") {
+        setWakeLockStatus("Auto screen-wake isn't supported in this browser; adjust screen timeout manually.");
+        return;
+      }
+      try {
+        wakeLockSentinel = await navigator.wakeLock.request("screen");
+        setWakeLockStatus("Screen wake lock active — display stays on while cooking.");
+        wakeLockSentinel.addEventListener("release", () => {
+          wakeLockSentinel = null;
+          if (wakeLockDesired && document.getElementById("cookModeModal")?.classList.contains("open")) {
+            setWakeLockStatus("Screen wake lock paused (tab hidden or power-saved).");
+          }
+        });
+      } catch (err) {
+        setWakeLockStatus(`Could not lock screen (${err.message || "blocked"}).`);
+      }
+    }
+
+    async function releaseScreenWakeLock() {
+      if (wakeLockSentinel) {
+        try { await wakeLockSentinel.release(); } catch (_) {}
+        wakeLockSentinel = null;
+      }
+    }
+
+    async function toggleWakeLock() {
+      wakeLockDesired = !wakeLockDesired;
+      if (wakeLockDesired) {
+        await requestScreenWakeLock();
+      } else {
+        await releaseScreenWakeLock();
+        setWakeLockStatus("Screen wake lock off.");
+      }
+    }
+
+    document.addEventListener("visibilitychange", () => {
+      if (
+        document.visibilityState === "visible" &&
+        wakeLockDesired &&
+        document.getElementById("cookModeModal")?.classList.contains("open")
+      ) {
+        requestScreenWakeLock();
+      }
+    });
+
+    function openCookModeFromModal() {
+      const lines = (id) =>
+        (document.getElementById(id)?.value || "")
+          .split(/\r?\n/)
+          .map((x) => x.trim())
+          .filter(Boolean);
+      openCookMode(editingRecipeId, {
+        title: document.getElementById("recTitle")?.value.trim() || "Recipe",
+        category: document.getElementById("recCategory")?.value.trim() || "",
+        servings: document.getElementById("recServings")?.value.trim() || "",
+        cook_time: document.getElementById("recCook")?.value.trim() || "",
+        ingredients_json: lines("recIngredients"),
+        instructions_json: lines("recInstructions"),
+      });
+    }
+
+    function openCookMode(recipeId, overrideRecipe = null) {
+      const r = overrideRecipe || (state.recipes || []).find((x) => x.id === recipeId);
+      if (!r) return;
+      activeCookRecipeId = recipeId || r.title;
+
+      document.getElementById("cookTitle").textContent = r.title || "Cook Mode";
+      const metaParts = [r.category, r.servings && `🍽️ ${r.servings}`, r.cook_time && `Cook: ${r.cook_time}`].filter(Boolean);
+      document.getElementById("cookMeta").textContent = metaParts.join(" · ") || "Cooking";
+
+      const ingredients = parseJsonArray(r.ingredients_json);
+      document.getElementById("cookIngredients").innerHTML = ingredients.length
+        ? ingredients.map((i) => `<li>${esc(i)}</li>`).join("")
+        : `<li style="color:var(--muted);">No ingredients listed.</li>`;
+
+      const steps = parseRecipeSteps(r.instructions_json);
+      const savedChecks = JSON.parse(localStorage.getItem(`cc_cook_${activeCookRecipeId}`) || "[]");
+      const listEl = document.getElementById("cookStepsList");
+      listEl.innerHTML = steps.length
+        ? steps
+            .map((step, idx) => {
+              const checked = savedChecks.includes(idx);
+              return `<li class="${checked ? "done-step" : ""}" onclick="toggleCookStep(${idx}, this)">${esc(step)}</li>`;
+            })
+            .join("")
+        : `<li style="list-style:none; color:var(--muted);">No instructions saved yet.</li>`;
+
+      document.getElementById("cookModeModal").classList.add("open");
+      wakeLockDesired = true;
+      requestScreenWakeLock();
+    }
+
+    function toggleCookStep(idx, liEl) {
+      liEl.classList.toggle("done-step");
+      const listEl = document.getElementById("cookStepsList");
+      const doneIndices = [...listEl.querySelectorAll("li")]
+        .map((el, i) => (el.classList.contains("done-step") ? i : -1))
+        .filter((i) => i >= 0);
+      if (activeCookRecipeId) {
+        localStorage.setItem(`cc_cook_${activeCookRecipeId}`, JSON.stringify(doneIndices));
+      }
+    }
+
+    function resetCookChecks() {
+      if (activeCookRecipeId) localStorage.removeItem(`cc_cook_${activeCookRecipeId}`);
+      document.querySelectorAll("#cookStepsList li").forEach((el) => el.classList.remove("done-step"));
+    }
+
+    async function closeCookMode() {
+      await releaseScreenWakeLock();
+      closeModal("cookModeModal");
+    }
     // ── SCORECARD MODAL ───────────────────────────────────────────
     async function openScorecardModal() {
       document.getElementById("scorecardModal").classList.add("open");
