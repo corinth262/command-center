@@ -2304,7 +2304,14 @@ renderCoachOutput(
       }
       return expanded;
     }
-
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
     function setRecipeCategoryFilter(value) {
       recipeCategoryFilter = value || "all";
       renderRecipes();
