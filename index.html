@@ -623,14 +623,13 @@
     <section id="tab-tasks" class="tab-view">
       <div class="pill-row" id="taskCatPills"></div>
       <div class="card" style="padding: 8px 12px;">
-        <div class="toggle-row" style="padding: 4px 0;">
-          <span>Hide Kanban Tasks</span>
-          <input type="checkbox" id="hideKanbanToggle" checked onchange="renderTasks()" class="item-check" />
-        </div>
         <div class="toggle-row" style="padding: 4px 0; border-top: 1px solid var(--border);">
           <span>Show upcoming recurring</span>
           <input type="checkbox" id="showFutureRecurringToggle" onchange="renderTasks()" class="item-check" />
         </div>
+      </div>
+      <div style="display:flex; justify-content:flex-end; margin-bottom:10px;">
+        <button type="button" class="mini-btn" onclick="clearCompletedStandaloneTasks()">Clear Completed Tasks</button>
       </div>
       <div id="tasksList"></div>
     </section>
@@ -2208,6 +2207,26 @@ renderCoachOutput(
           : "Cleared! Hidden until next cycle");
       } else if (checked && res.logged_to_scorecard) {
         showToast("Logged to Scorecard!");
+      }
+    }
+    async function clearCompletedStandaloneTasks() {
+      const count = (state.tasks || []).filter(
+        (t) => t.is_done && !t.parent_card_id && !t.recurrence
+      ).length;
+      if (!count) {
+        showToast("No completed standalone tasks to clear");
+        return;
+      }
+      const ok = confirm(
+        `Permanently delete ${count} completed task${count === 1 ? "" : "s"} not linked to a Kanban card? This cannot be undone.`
+      );
+      if (!ok) return;
+      try {
+        const res = await api("/api/tasks/completed", { method: "DELETE" });
+        await loadAll();
+        showToast(`Deleted ${res.deleted ?? count} completed task${(res.deleted ?? count) === 1 ? "" : "s"}`);
+      } catch (e) {
+        showToast("Error clearing completed tasks");
       }
     }
 
