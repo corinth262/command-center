@@ -2056,9 +2056,10 @@
             .map(
               (em) => {
                 const threadId = em.thread_key || String(em.id || "").replace(/^gm_/, "");
-                const gmailUrl = threadId
+                const fallbackUrl = threadId
                   ? `https://mail.google.com/mail/u/0/#all/${encodeURIComponent(threadId)}`
                   : "";
+                const gmailUrl = em.permalink || fallbackUrl;
                 return `
                 <div class="email-row">
                   <div style="flex:1; min-width:0;">
