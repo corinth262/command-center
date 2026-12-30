@@ -2057,18 +2057,24 @@
               (em) => {
                 const threadId = em.thread_key || String(em.id || "").replace(/^gm_/, "");
                 const gmailUrl = threadId
-                  ? `https://mail.google.com/mail/u/0/#inbox/${encodeURIComponent(threadId)}`
+                  ? `https://mail.google.com/mail/u/0/#all/${encodeURIComponent(threadId)}`
                   : "";
                 return `
                 <div class="email-row">
-                  <div style="flex:1; min-width:0; ${gmailUrl ? "cursor:pointer;" : ""}" ${gmailUrl ? `onclick="window.open('${escAttr(gmailUrl)}', '_blank', 'noopener')"` : ""}>
-                    <div class="item-title">${esc(em.subject)}</div>
-                    <div class="item-meta">
-                      <span class="badge ${em.priority === "high" ? "overdue" : ""}">${esc(em.priority || "normal")}</span>
-                      ${em.sender ? `<span>${esc(em.sender)}</span>` : ""}
-                      ${gmailUrl ? `<span style="color:var(--accent);">↗ Open in Gmail</span>` : ""}
-                    </div>
-                    ${em.summary ? `<div style="font-size:0.83rem; color:var(--muted); margin-top:4px;">${esc(em.summary)}</div>` : ""}
+                  <div style="flex:1; min-width:0;">
+                    ${
+                      gmailUrl
+                        ? `<a href="${escAttr(gmailUrl)}" target="_blank" rel="noopener noreferrer" style="color:inherit; text-decoration:none; display:block;">`
+                        : ""
+                    }
+                      <div class="item-title">${esc(em.subject)}</div>
+                      <div class="item-meta">
+                        <span class="badge ${em.priority === "high" ? "overdue" : ""}">${esc(em.priority || "normal")}</span>
+                        ${em.sender ? `<span>${esc(em.sender)}</span>` : ""}
+                        ${gmailUrl ? `<span style="color:var(--accent);">↗ Open in Gmail</span>` : ""}
+                      </div>
+                      ${em.summary ? `<div style="font-size:0.83rem; color:var(--muted); margin-top:4px;">${esc(em.summary)}</div>` : ""}
+                    ${gmailUrl ? `</a>` : ""}
                   </div>
                   <div class="row-actions">
                     <button type="button" class="mini-btn success" onclick="dismissEmailItem('${escAttr(em.id)}', true)">✓ Done</button>
