@@ -1400,6 +1400,8 @@
       document.querySelectorAll(".nav-btn").forEach((b) =>
         b.classList.toggle("active", b.dataset.tab === tab)
       );
+      const fab = document.querySelector(".fab");
+      if (fab) fab.style.display = tab === "recipes" ? "none" : "";
       const titles = {
         today: "Today",
         board: "Board",
