@@ -623,6 +623,10 @@
     <section id="tab-tasks" class="tab-view">
       <div class="pill-row" id="taskCatPills"></div>
       <div class="card" style="padding: 8px 12px;">
+        <div class="toggle-row" style="padding: 4px 0;">
+          <span>Hide Kanban Tasks</span>
+          <input type="checkbox" id="hideKanbanToggle" checked onchange="renderTasks()" class="item-check" />
+        </div>
         <div class="toggle-row" style="padding: 4px 0; border-top: 1px solid var(--border);">
           <span>Show upcoming recurring</span>
           <input type="checkbox" id="showFutureRecurringToggle" onchange="renderTasks()" class="item-check" />
