@@ -2157,8 +2157,8 @@ renderCoachOutput(
         )
         .join("");
 
-      const hideKanban = document.getElementById("hideKanbanToggle").checked;
-      const showFuture = document.getElementById("showFutureRecurringToggle").checked;
+      const hideKanban = document.getElementById("hideKanbanToggle")?.checked ?? true;
+      const showFuture = document.getElementById("showFutureRecurringToggle")?.checked ?? false;
       let items = state.tasks;
       if (taskCategoryFilter !== "All") items = items.filter((t) => t.category === taskCategoryFilter);
       if (hideKanban) items = items.filter((t) => !t.parent_card_id);
