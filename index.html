@@ -2324,10 +2324,108 @@ renderCoachOutput(
       document.getElementById("recIngredients").value = parseJsonArray(r?.ingredients_json).join("\n");
       document.getElementById("recInstructions").value = parseJsonArray(r?.instructions_json).join("\n");
       document.getElementById("recNotes").value = r?.notes || "";
-
+      recipeIngredientsSnapshot = parseJsonArray(r?.ingredients_json);
       document.getElementById("recipeModal").classList.add("open");
     }
+    let recipeIngredientsSnapshot = [];
 
+    function parseIngredientLine(line) {
+      const cleaned = String(line || "").trim();
+      const m = cleaned.match(
+        /^(\d+(?:\.\d+)?|\d+\s+\d+\/\d+|\d+\/\d+)\s*(cups?|cup|tablespoons?|tbsps?|tbsp|teaspoons?|tsps?|tsp|ounces?|oz|pounds?|lbs?|lb|grams?|g|kilograms?|kg|ml|l|pinch(?:es)?|cloves?|cans?|sticks?)?\s*(?:of\s+)?(.+)$/i
+      );
+      if (!m) return null;
+      return {
+        raw: cleaned,
+        qty: m[1].trim(),
+        unit: (m[2] || "").trim().toLowerCase(),
+        name: m[3].trim().toLowerCase(),
+      };
+    }
+
+    function unitVariants(unit) {
+      if (!unit) return [];
+      const groups = [
+        ["tablespoon", "tablespoons", "tbsp", "tbsps", "t"],
+        ["teaspoon", "teaspoons", "tsp", "tsps"],
+        ["cup", "cups"],
+        ["ounce", "ounces", "oz"],
+        ["pound", "pounds", "lb", "lbs"],
+        ["gram", "grams", "g"],
+        ["clove", "cloves"],
+        ["can", "cans"],
+        ["stick", "sticks"],
+      ];
+      const hit = groups.find((grp) => grp.includes(unit));
+      return hit ? hit : [unit];
+    }
+
+    function escapeRegex(str) {
+      return String(str).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    }
+
+    function syncAndCheckRecipeInstructions(oldLines, newLines, instructionLines) {
+      const updatedSteps = [...instructionLines];
+      const changes = [];
+      const warnings = [];
+      const maxLen = Math.max(oldLines.length, newLines.length);
+
+      for (let i = 0; i < maxLen; i++) {
+        const oldLine = (oldLines[i] || "").trim();
+        const newLine = (newLines[i] || "").trim();
+        if (oldLine === newLine) continue;
+
+        const oldParsed = parseIngredientLine(oldLine);
+        const newParsed = parseIngredientLine(newLine);
+
+        if (!oldParsed || !newParsed || oldParsed.qty === newParsed.qty && oldParsed.unit === newParsed.unit) {
+          continue;
+        }
+
+        const variants = unitVariants(oldParsed.unit);
+        const qtyPattern = escapeRegex(oldParsed.qty);
+        const unitPattern = variants.length
+          ? `(?:\\s*(?:${variants.map(escapeRegex).join("|")})\\b)?`
+          : "";
+        const re = new RegExp(`\\b${qtyPattern}${unitPattern}`, "gi");
+
+        const replacement = newParsed.unit
+          ? `${newParsed.qty} ${newParsed.unit}`
+          : newParsed.qty;
+
+        let replacedCount = 0;
+        for (let s = 0; s < updatedSteps.length; s++) {
+          const before = updatedSteps[s];
+          const after = before.replace(re, (match) => {
+            replacedCount++;
+            return replacement;
+          });
+          updatedSteps[s] = after;
+        }
+
+        if (replacedCount > 0) {
+          changes.push(`${oldParsed.qty} ${oldParsed.unit} → ${replacement} (${replacedCount}x)`);
+        } else {
+          warnings.push(`Could not auto-update "${oldLine}" → "${newLine}" in steps.`);
+        }
+      }
+
+      // Secondary check: flag any step still containing a removed old quantity token
+      const leftoverSteps = [];
+      for (let i = 0; i < oldLines.length; i++) {
+        const oldParsed = parseIngredientLine(oldLines[i]);
+        const newParsed = parseIngredientLine(newLines[i]);
+        if (!oldParsed || !newParsed || oldParsed.qty === newParsed.qty) continue;
+        const qtyRe = new RegExp(`\\b${escapeRegex(oldParsed.qty)}\\b`);
+        updatedSteps.forEach((step, idx) => {
+          if (qtyRe.test(step)) {
+            leftoverSteps.push(`Step ${idx + 1} still mentions "${oldParsed.qty}": ${step}`);
+          }
+        });
+      }
+
+      return { updatedSteps, changes, warnings, leftoverSteps };
+    }
     async function extractRecipeWithGemini() {
       const raw = document.getElementById("recRawInput").value.trim();
       const statusEl = document.getElementById("recipeModalStatus");
@@ -2361,7 +2459,31 @@ renderCoachOutput(
           .split(/\r?\n/)
           .map((x) => x.trim())
           .filter(Boolean);
+      const ingredientLines = lines("recIngredients");
+      let instructionLines = lines("recInstructions");
 
+      const syncResult = syncAndCheckRecipeInstructions(
+        recipeIngredientsSnapshot,
+        ingredientLines,
+        instructionLines
+      );
+
+      if (syncResult.changes.length) {
+        instructionLines = syncResult.updatedSteps;
+        document.getElementById("recInstructions").value = instructionLines.join("\n");
+        showToast(`Updated steps: ${syncResult.changes.join(", ")}`);
+      }
+
+      if (syncResult.warnings.length || syncResult.leftoverSteps.length) {
+        const msg = [
+          "Check recipe instructions before saving:",
+          ...syncResult.warnings,
+          ...syncResult.leftoverSteps,
+          "",
+          "Save anyway?",
+        ].join("\n");
+        if (!confirm(msg)) return;
+      }
       const payload = {
         title: document.getElementById("recTitle").value.trim() || "Untitled Recipe",
         category: document.getElementById("recCategory").value.trim() || "Dinner",
@@ -2369,8 +2491,8 @@ renderCoachOutput(
         prep_time: document.getElementById("recPrep").value.trim(),
         cook_time: document.getElementById("recCook").value.trim(),
         source_text: document.getElementById("recRawInput").value.trim(),
-        ingredients: lines("recIngredients"),
-        instructions: lines("recInstructions"),
+        ingredients: ingredientLines,
+        instructions: instructionLines,
         notes: document.getElementById("recNotes").value.trim(),
       };
 
