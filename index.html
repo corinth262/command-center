@@ -671,9 +671,14 @@
     </section>
 <!-- RECIPES TAB -->
     <section id="tab-recipes" class="tab-view">
-      <div class="section-title">
+      <div class="section-title" style="gap: 8px; flex-wrap: wrap;">
         <span>Recipes (<span id="recipeCount">0</span>)</span>
-        <button class="mini-btn primary" type="button" onclick="openRecipeModal()">+ Add / Extract Recipe</button>
+        <div style="display:flex; gap:8px; align-items:center;">
+          <select id="recipeCategoryFilter" onchange="setRecipeCategoryFilter(this.value)" aria-label="Filter recipes by category" style="width:auto; padding:6px 10px; font-size:0.8rem; border-radius:8px;">
+            <option value="all">All Categories</option>
+          </select>
+          <button class="mini-btn primary" type="button" onclick="openRecipeModal()">+ Add / Extract Recipe</button>
+        </div>
       </div>
       <div id="recipesList"></div>
     </section>
@@ -1215,6 +1220,7 @@
     let editingMaintId = null;
     let returnToKanbanId = null;
     let weeklyReviewLoaded = false;
+    let recipeCategoryFilter = "all";
 
     function getLocalDateStr(offsetDays = 0) {
       const d = new Date();
@@ -2299,42 +2305,78 @@ renderCoachOutput(
       return expanded;
     }
 
+    function setRecipeCategoryFilter(value) {
+      recipeCategoryFilter = value || "all";
+      renderRecipes();
+    }
+
     function renderRecipes() {
+      const list = document.getElementById("recipesList");
       const countEl = document.getElementById("recipeCount");
-      const listEl = document.getElementById("recipesList");
-      if (!listEl) return;
+      const selectEl = document.getElementById("recipeCategoryFilter");
+      if (!list) return;
 
       const recipes = [...(state.recipes || [])].sort((a, b) =>
-        String(a.title || "").localeCompare(String(b.title || ""), undefined, { sensitivity: "base" })
+        (a.title || "").localeCompare(b.title || "", undefined, { sensitivity: "base" })
       );
-      if (countEl) countEl.textContent = recipes.length;
 
-      if (!recipes.length) {
-        listEl.innerHTML = `<div class="empty">No recipes saved yet. Tap + Add / Extract Recipe.</div>`;
+      // Build unique active categories from current recipe cards
+      const categoryMap = new Map();
+      for (const r of recipes) {
+        const raw = (r.category || "").trim();
+        if (!raw) continue;
+        const key = raw.toLowerCase();
+        if (!categoryMap.has(key)) categoryMap.set(key, raw);
+      }
+      const categories = [...categoryMap.entries()].sort((a, b) =>
+        a[1].localeCompare(b[1], undefined, { sensitivity: "base" })
+      );
+
+      if (selectEl) {
+        const activeKey = (recipeCategoryFilter || "all").toLowerCase();
+        const validSelection = activeKey === "all" || categoryMap.has(activeKey) ? activeKey : "all";
+        recipeCategoryFilter = validSelection;
+
+        selectEl.innerHTML =
+          `<option value="all">All Categories</option>` +
+          categories
+            .map(
+              ([key, label]) =>
+                `<option value="${escapeHtml(key)}"${key === validSelection ? " selected" : ""}>${escapeHtml(label)}</option>`
+            )
+            .join("");
+      }
+
+      const filtered =
+        recipeCategoryFilter === "all"
+          ? recipes
+          : recipes.filter((r) => (r.category || "").trim().toLowerCase() === recipeCategoryFilter);
+
+      if (countEl) {
+        countEl.textContent =
+          recipeCategoryFilter === "all"
+            ? String(recipes.length)
+            : `${filtered.length} / ${recipes.length}`;
+      }
+
+      if (!filtered.length) {
+        list.innerHTML = recipes.length
+          ? `<div class="empty">No recipes in this category.</div>`
+          : `<div class="empty">No recipes yet. Add one or paste a recipe URL/text to extract.</div>`;
         return;
       }
 
-      listEl.innerHTML = recipes
+      list.innerHTML = filtered
         .map((r) => {
-          const ingredients = parseJsonArray(r.ingredients_json);
-          const steps = parseRecipeSteps(r.instructions_json);
+          const meta = [r.category, r.prep_time, r.cook_time, r.servings ? `${r.servings} servings` : ""]
+            .filter(Boolean)
+            .join(" · ");
           return `
-            <div class="card" onclick="openRecipeModal('${escAttr(r.id)}')" style="cursor:pointer;">
-              <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
-                <div class="item-title">${esc(r.title)}</div>
-                <div style="display:flex; gap:6px;">
-                  <button type="button" class="mini-btn primary" onclick="event.stopPropagation(); openCookMode('${escAttr(r.id)}')">🍳 Cook</button>
-                  <button type="button" class="mini-btn" onclick="event.stopPropagation(); exportRecipeToGrocery('${escAttr(r.id)}')">🛒 List</button>
-                </div>
-              </div>
-              <div class="item-meta">
-                ${r.category ? `<span class="badge">${esc(r.category)}</span>` : ""}
-                ${r.servings ? `<span>🍽️ ${esc(r.servings)}</span>` : ""}
-                ${r.prep_time ? `<span>Prep: ${esc(r.prep_time)}</span>` : ""}
-                ${r.cook_time ? `<span>Cook: ${esc(r.cook_time)}</span>` : ""}
-                <span>${ingredients.length} ingredients · ${steps.length} steps</span>
-              </div>
-            </div>`;
+            <div class="card" onclick="openRecipeModal('${r.id}')">
+              <div class="card-title">${escapeHtml(r.title || "Untitled Recipe")}</div>
+              ${meta ? `<div class="card-meta">${escapeHtml(meta)}</div>` : ""}
+            </div>
+          `;
         })
         .join("");
     }
