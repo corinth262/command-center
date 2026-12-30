@@ -2373,15 +2373,45 @@ renderCoachOutput(
         return;
       }
 
+      const countItems = (val) => {
+        if (Array.isArray(val)) return val.filter((x) => String(x || "").trim()).length;
+        if (typeof val === "string") {
+          return val
+            .split(/\r?\n/)
+            .map((s) => s.replace(/^[-*•\d.)\s]+/, "").trim())
+            .filter(Boolean).length;
+        }
+        return 0;
+      };
+
       list.innerHTML = filtered
         .map((r) => {
-          const meta = [r.category, r.prep_time, r.cook_time, r.servings ? `${r.servings} servings` : ""]
+          const category = (r.category || "").trim();
+          const ingCount = countItems(r.ingredients ?? r.ingredient_list);
+          const stepCount = countItems(r.instructions ?? r.steps ?? r.directions);
+          const timeMeta = [r.prep_time, r.cook_time, r.servings ? `${r.servings} servings` : ""]
             .filter(Boolean)
             .join(" · ");
+
           return `
-            <div class="card" onclick="openRecipeModal('${r.id}')">
-              <div class="card-title">${escapeHtml(r.title || "Untitled Recipe")}</div>
-              ${meta ? `<div class="card-meta">${escapeHtml(meta)}</div>` : ""}
+            <div class="card" onclick="openRecipeModal('${escapeHtml(r.id)}')">
+              <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px;">
+                <div class="card-title">${escapeHtml(r.title || "Untitled Recipe")}</div>
+                ${
+                  category
+                    ? `<span style="flex-shrink:0; font-size:0.72rem; font-weight:600; padding:3px 9px; border-radius:999px; background:rgba(59,130,246,0.16); color:#93c5fd; border:1px solid rgba(59,130,246,0.35);">${escapeHtml(category)}</span>`
+                    : ""
+                }
+              </div>
+              ${timeMeta ? `<div class="card-meta" style="margin-top:4px;">${escapeHtml(timeMeta)}</div>` : ""}
+              <div style="display:flex; flex-wrap:wrap; gap:6px; margin-top:8px;">
+                <span style="font-size:0.72rem; padding:2px 8px; border-radius:999px; background:rgba(16,185,129,0.14); color:#6ee7b7; border:1px solid rgba(16,185,129,0.3);">
+                  ${ingCount} ingredient${ingCount === 1 ? "" : "s"}
+                </span>
+                <span style="font-size:0.72rem; padding:2px 8px; border-radius:999px; background:rgba(245,158,11,0.14); color:#fcd34d; border:1px solid rgba(245,158,11,0.3);">
+                  ${stepCount} step${stepCount === 1 ? "" : "s"}
+                </span>
+              </div>
             </div>
           `;
         })
