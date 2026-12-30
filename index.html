@@ -579,6 +579,79 @@
     }
     .toast.show { opacity: 1; }
     .empty { text-align: center; color: var(--muted); padding: 24px 12px; font-size: 0.9rem; }
+    .brief-strip {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      padding: 12px 14px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      margin-bottom: 12px;
+      box-shadow: var(--shadow);
+    }
+    .brief-stats {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      font-size: 0.76rem;
+      font-weight: 700;
+    }
+    .plan-summary {
+      font-size: 0.9rem;
+      line-height: 1.45;
+      color: var(--text);
+      margin-bottom: 10px;
+    }
+    .plan-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 10px 0;
+      border-top: 1px solid var(--border);
+    }
+    .plan-row.done .plan-title {
+      text-decoration: line-through;
+      color: var(--muted);
+    }
+    .plan-time {
+      font-size: 0.74rem;
+      font-weight: 700;
+      color: var(--muted);
+      min-width: 78px;
+      flex-shrink: 0;
+      padding-top: 2px;
+    }
+    .cal-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 10px 12px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      margin-bottom: 8px;
+    }
+    .email-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 12px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      margin-bottom: 8px;
+    }
+    .row-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      flex-shrink: 0;
+    } 
   </style>
 </head>
 <body>
@@ -595,14 +668,59 @@
   <main>
     <!-- TAB 1: TODAY -->
     <section id="tab-today" class="tab-view active">
+      <!-- 1. Morning Status Strip -->
+      <div class="brief-strip">
+        <div>
+          <div id="todayDateLabel" style="font-size:0.98rem; font-weight:700;">Today</div>
+          <div id="todaySyncMeta" style="font-size:0.74rem; color:var(--muted);">Waiting to sync…</div>
+        </div>
+        <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+          <button type="button" class="mini-btn primary" id="regenPlanBtn" onclick="generateDayPlan(true)">
+            ✨ Regenerate Plan
+          </button>
+        </div>
+        <div class="brief-stats" style="width:100%;" id="todayStatsStrip"></div>
+      </div>
+
+      <!-- 2. Gemini Day Plan -->
+      <div class="section-title">
+        <span>Day Plan</span>
+        <span id="dayPlanProgress">0 / 0</span>
+      </div>
+      <div class="card" id="dayPlanCard">
+        <div class="empty" style="padding:12px;">No day plan generated yet.</div>
+      </div>
+
+      <!-- 3. Today's Calendar -->
+      <div class="section-title">
+        <span>Today's Calendar</span>
+        <span id="todayCalCount">0</span>
+      </div>
+      <div id="todayCalendarList"></div>
+
+      <!-- 4. Actionable Emails -->
+      <div class="section-title">
+        <span>Actionable Emails</span>
+        <span id="todayEmailCount">0</span>
+      </div>
+      <div id="todayEmailList"></div>
+
+      <!-- 5. In Progress (Kanban Focus) -->
       <div class="section-title">
         <span>In Progress</span>
         <span id="wipBadge">0 / 3</span>
       </div>
       <div id="todayFocusList"></div>
 
+      <!-- 6. Open Tasks (Overdue + Due Today) -->
       <div class="section-title">
-        <span>Open Tasks</span>
+        <span>Overdue Tasks</span>
+        <span id="todayOverdueCount">0</span>
+      </div>
+      <div id="todayOverdueList"></div>
+
+      <div class="section-title">
+        <span>Due Today</span>
         <span id="todayTaskCount">0</span>
       </div>
       <div id="todayTasksList"></div>
@@ -1709,30 +1827,306 @@
     }
 
     // ── RENDER: TODAY ─────────────────────────────────────────────
+    let briefingState = {
+      calendar_events: [],
+      email_action_items: [],
+      daily_plan: null,
+      last_synced_at: null,
+    };
+
+    function formatEventTime(ev) {
+      if (ev.is_all_day) return "All Day";
+      const fmtOne = (val) => {
+        if (!val) return "";
+        const d = new Date(val);
+        if (isNaN(d.getTime())) return String(val).slice(11, 16);
+        return d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+      };
+      const start = fmtOne(ev.start_at);
+      const end = fmtOne(ev.end_at);
+      return end ? `${start} – ${end}` : start;
+    }
+
+    async function loadTodayBriefing(dateStr = null) {
+      const targetDate = dateStr || getLocalTodayStr();
+      try {
+        const data = await api(`/api/briefing/today?date=${encodeURIComponent(targetDate)}`);
+        briefingState = {
+          calendar_events: data.calendar_events || [],
+          email_action_items: data.email_action_items || [],
+          daily_plan: data.daily_plan || null,
+          last_synced_at: new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }),
+        };
+      } catch (e) {
+        console.warn("Briefing load failed:", e);
+        briefingState.last_synced_at = "offline / cached";
+      }
+      renderToday();
+    }
+
+    async function generateDayPlan(force = true) {
+      const btn = document.getElementById("regenPlanBtn");
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = "⏳ Planning…";
+      }
+      try {
+        const res = await api("/api/daily-plan/generate", {
+          method: "POST",
+          body: JSON.stringify({ date: getLocalTodayStr(), force }),
+        });
+        briefingState.daily_plan = res.plan || null;
+        briefingState.last_synced_at = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+        renderToday();
+        showToast("Day plan updated");
+      } catch (e) {
+        showToast("Could not generate day plan");
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = "✨ Regenerate Plan";
+        }
+      }
+    }
+
+    async function togglePlanBlockDone(blockId, done) {
+      const plan = briefingState.daily_plan;
+      if (!plan || !Array.isArray(plan.blocks)) return;
+      const target = plan.blocks.find((b) => b.id === blockId);
+      if (target) {
+        target.done = Boolean(done);
+        target.completed_at = done ? new Date().toISOString() : null;
+      }
+      renderToday();
+      try {
+        await api(`/api/daily-plan/${encodeURIComponent(plan.plan_date || getLocalTodayStr())}/item/${encodeURIComponent(blockId)}`, {
+          method: "PATCH",
+          body: JSON.stringify({ done: Boolean(done) }),
+        });
+        if (done && target && target.source_type === "task" && target.source_id) {
+          const linkedTask = state.tasks.find((t) => t.id === target.source_id);
+          if (linkedTask && !linkedTask.is_done) {
+            await toggleTask(linkedTask.id, true);
+          }
+        }
+      } catch (e) {
+        showToast("Error saving plan check-off");
+      }
+    }
+
+    async function dismissEmailItem(id, isDone = true) {
+      try {
+        await api(`/api/briefing/email/${encodeURIComponent(id)}`, {
+          method: "PATCH",
+          body: JSON.stringify({ is_done: isDone ? 1 : 0, is_dismissed: isDone ? 0 : 1 }),
+        });
+        await loadTodayBriefing();
+        showToast(isDone ? "Email checked off" : "Email dismissed");
+      } catch (e) {
+        showToast("Error updating email");
+      }
+    }
+
+    async function promoteEmailToTask(id) {
+      const item = (briefingState.email_action_items || []).find((e) => e.id === id);
+      if (!item) return;
+      try {
+        const created = await api("/api/tasks", {
+          method: "POST",
+          body: JSON.stringify({
+            title: item.subject || "Follow up on email",
+            rich_body: item.summary ? `<p>From: ${esc(item.sender || "")}</p><p>${esc(item.summary)}</p>` : "",
+            category: "General",
+            due_at: getLocalTodayStr(),
+          }),
+        });
+        await api(`/api/briefing/email/${encodeURIComponent(id)}`, {
+          method: "PATCH",
+          body: JSON.stringify({ is_done: 1, promoted_task_id: created.id || null }),
+        });
+        await loadAll();
+        await loadTodayBriefing();
+        showToast("Promoted to Tasks");
+      } catch (e) {
+        showToast("Error promoting email");
+      }
+    }
+
+    async function deferTaskToTomorrow(taskId, e) {
+      if (e) e.stopPropagation();
+      const tomorrow = getLocalDateStr(1);
+      try {
+        await api(`/api/tasks/${encodeURIComponent(taskId)}`, {
+          method: "PATCH",
+          body: JSON.stringify({ due_at: tomorrow }),
+        });
+        await loadAll();
+        renderToday();
+        showToast(`Moved to ${tomorrow}`);
+      } catch (err) {
+        showToast("Error deferring task");
+      }
+    }
+
     function renderToday() {
+      const todayStr = getLocalTodayStr();
+      const dateLabelEl = document.getElementById("todayDateLabel");
+      if (dateLabelEl) {
+        const d = new Date(`${todayStr}T12:00:00`);
+        dateLabelEl.textContent = d.toLocaleDateString([], {
+          weekday: "short",
+          month: "short",
+          day: "numeric",
+        });
+      }
+      const syncEl = document.getElementById("todaySyncMeta");
+      if (syncEl) {
+        syncEl.textContent = briefingState.last_synced_at
+          ? `Synced ${briefingState.last_synced_at}`
+          : "Waiting to sync…";
+      }
+
+      // 5. In Progress Kanban Focus
       const wip = Number(state.settings.wip_limit || 3);
       const focus = sortCardsByDate(state.kanban_cards.filter((c) => c.status === "this_week"));
       document.getElementById("wipBadge").textContent = `${focus.length} / ${wip}`;
-      const fEl = document.getElementById("todayFocusList");
-      fEl.innerHTML = focus.length
+      document.getElementById("todayFocusList").innerHTML = focus.length
         ? focus.map(cardHtml).join("")
         : `<div class="empty">Nothing In Progress. Move a card from Backlog to get started.</div>`;
 
-      const todayStr = getLocalTodayStr();
-      const openTasks = sortTasksList(
-        state.tasks.filter((t) => {
-          if (t.is_done) return false;
-          if (isTaskFromInactiveCard(t)) return false;
+      // 6. Open Tasks (Overdue + Due Today)
+      const activeTasks = state.tasks.filter((t) => !t.is_done && !isTaskFromInactiveCard(t));
+      const overdueTasks = sortTasksList(
+        activeTasks.filter((t) => {
           const earliest = getEarliestTaskDateStr(t);
-          return Boolean(earliest && earliest <= todayStr);
+          return Boolean(earliest && earliest < todayStr);
         })
-      ).slice(0, 12);
+      );
+      const dueTodayTasks = sortTasksList(
+        activeTasks.filter((t) => {
+          const earliest = getEarliestTaskDateStr(t);
+          return Boolean(earliest && earliest === todayStr);
+        })
+      );
 
-      document.getElementById("todayTaskCount").textContent = openTasks.length;
-      const tEl = document.getElementById("todayTasksList");
-      tEl.innerHTML = openTasks.length
-        ? openTasks.map((t) => taskHtml(t)).join("")
+      document.getElementById("todayOverdueCount").textContent = overdueTasks.length;
+      document.getElementById("todayOverdueList").innerHTML = overdueTasks.length
+        ? overdueTasks
+            .map(
+              (t) =>
+                `<div style="display:flex; align-items:center; gap:6px; margin-bottom:6px;">
+                  <div style="flex:1; min-width:0;">${taskHtml(t).replace('margin-bottom: 8px;', 'margin-bottom: 0;')}</div>
+                  <button type="button" class="mini-btn" style="flex-shrink:0;" onclick="deferTaskToTomorrow('${escAttr(t.id)}', event)">+1d</button>
+                </div>`
+            )
+            .join("")
+        : `<div class="empty" style="padding:10px;">No overdue tasks.</div>`;
+
+      document.getElementById("todayTaskCount").textContent = dueTodayTasks.length;
+      document.getElementById("todayTasksList").innerHTML = dueTodayTasks.length
+        ? dueTodayTasks.map((t) => taskHtml(t)).join("")
         : `<div class="empty">Nothing due today! You're all caught up.</div>`;
+
+      // 3. Calendar
+      const calEvents = briefingState.calendar_events || [];
+      document.getElementById("todayCalCount").textContent = calEvents.length;
+      document.getElementById("todayCalendarList").innerHTML = calEvents.length
+        ? calEvents
+            .map(
+              (ev) => `
+                <div class="cal-row" style="border-left: 4px solid ${esc(ev.calendar_color || "#3b82f6")};">
+                  <div style="min-width:0;">
+                    <div class="item-title">${esc(ev.title)}</div>
+                    <div class="item-meta">
+                      <span class="badge">${esc(ev.calendar_label || "Calendar")}</span>
+                      <span>🕒 ${esc(formatEventTime(ev))}</span>
+                      ${ev.location ? `<span>📍 ${esc(ev.location)}</span>` : ""}
+                    </div>
+                  </div>
+                </div>`
+            )
+            .join("")
+        : `<div class="card" style="text-align:center; color:var(--muted); font-size:0.84rem; padding:12px;">No calendar events synced for today yet.</div>`;
+
+      // 4. Actionable Emails
+      const emails = briefingState.email_action_items || [];
+      document.getElementById("todayEmailCount").textContent = emails.length;
+      document.getElementById("todayEmailList").innerHTML = emails.length
+        ? emails
+            .map(
+              (em) => `
+                <div class="email-row">
+                  <div style="flex:1; min-width:0;">
+                    <div class="item-title">${esc(em.subject)}</div>
+                    <div class="item-meta">
+                      <span class="badge ${em.priority === "high" ? "overdue" : ""}">${esc(em.priority || "normal")}</span>
+                      ${em.sender ? `<span>${esc(em.sender)}</span>` : ""}
+                    </div>
+                    ${em.summary ? `<div style="font-size:0.83rem; color:var(--muted); margin-top:4px;">${esc(em.summary)}</div>` : ""}
+                  </div>
+                  <div class="row-actions">
+                    <button type="button" class="mini-btn success" onclick="dismissEmailItem('${escAttr(em.id)}', true)">✓ Done</button>
+                    <button type="button" class="mini-btn primary" onclick="promoteEmailToTask('${escAttr(em.id)}')">→ Task</button>
+                    <button type="button" class="mini-btn" onclick="dismissEmailItem('${escAttr(em.id)}', false)">Hide</button>
+                  </div>
+                </div>`
+            )
+            .join("")
+        : `<div class="card" style="text-align:center; color:var(--muted); font-size:0.84rem; padding:12px;">Inbox clear — no emails waiting on action.</div>`;
+
+      // 2. Gemini Day Plan
+      const plan = briefingState.daily_plan;
+      const blocks = Array.isArray(plan?.blocks) ? plan.blocks : [];
+      const doneBlocks = blocks.filter((b) => b.done).length;
+      document.getElementById("dayPlanProgress").textContent = `${doneBlocks} / ${blocks.length}`;
+      const deferItems = Array.isArray(plan?.defer) ? plan.defer : [];
+
+      const planCard = document.getElementById("dayPlanCard");
+      if (!plan || !blocks.length) {
+        planCard.innerHTML = `<div class="empty" style="padding:12px;">No day plan generated yet. Tap <strong>✨ Regenerate Plan</strong> above to build today's schedule.</div>`;
+      } else {
+        const deferHtml = deferItems.length
+          ? `<details style="margin-top:10px; border-top:1px solid var(--border); padding-top:8px;">
+               <summary style="font-size:0.8rem; font-weight:700; color:var(--muted); cursor:pointer;">Suggested to Defer (${deferItems.length})</summary>
+               <ul style="margin:6px 0 0; padding-left:18px; font-size:0.82rem; color:var(--muted);">
+                 ${deferItems.map((d) => `<li><strong>${esc(d.title || "")}</strong>${d.reason ? ` — ${esc(d.reason)}` : ""}</li>`).join("")}
+               </ul>
+             </details>`
+          : "";
+        planCard.innerHTML = `
+          ${plan.summary ? `<div class="plan-summary">${esc(plan.summary)}</div>` : ""}
+          ${blocks
+            .map((b) => {
+              const timeStr = b.start && b.end ? `${b.start}–${b.end}` : (b.start || "Anytime");
+              return `
+                <div class="plan-row ${b.done ? "done" : ""}">
+                  <input type="checkbox" class="item-check" ${b.done ? "checked" : ""}
+                    onchange="togglePlanBlockDone('${escAttr(b.id)}', this.checked)" />
+                  <div class="plan-time">${esc(timeStr)}</div>
+                  <div style="flex:1; min-width:0;">
+                    <div class="item-title plan-title">${esc(b.title)}</div>
+                    <div class="item-meta">
+                      <span class="badge">${esc(b.source_type || "plan")}</span>
+                      ${b.reason ? `<span>${esc(b.reason)}</span>` : ""}
+                    </div>
+                  </div>
+                </div>`;
+            })
+            .join("")}
+          ${deferHtml}`;
+      }
+
+      // 1. Morning Status Strip counters
+      const statsEl = document.getElementById("todayStatsStrip");
+      if (statsEl) {
+        statsEl.innerHTML = `
+          <span class="badge">${calEvents.length} Events</span>
+          <span class="badge">${emails.length} Emails</span>
+          <span class="badge ${overdueTasks.length ? "overdue" : ""}">${overdueTasks.length} Overdue</span>
+          <span class="badge">${dueTodayTasks.length} Due Today</span>
+          <span class="badge kanban">WIP ${focus.length}/${wip}</span>
+        `;
+      }
     }
 
     // ── RENDER: BOARD ─────────────────────────────────────────────
@@ -3451,6 +3845,7 @@ let wakeLockSentinel = null;
     if (params.get("category")) taskCategoryFilter = params.get("category");
 
     loadAll().then(() => {
+      loadTodayBriefing();
       if (params.get("action") === "capture") openEditor();
     });
   </script>
