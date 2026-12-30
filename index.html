@@ -1378,7 +1378,7 @@
         applyTheme(state.settings.theme || "auto");
         renderAll();
         if (notify) showToast("Synced with Cloudflare");
-      } } catch (e) {
+      } catch (e) {
         console.error("loadAll failed:", e);
         showToast(`Sync error: ${e?.message || "check connection"}`);
       }
