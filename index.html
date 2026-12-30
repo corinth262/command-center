@@ -2274,7 +2274,9 @@ renderCoachOutput(
       const listEl = document.getElementById("recipesList");
       if (!listEl) return;
 
-      const recipes = state.recipes || [];
+      const recipes = [...(state.recipes || [])].sort((a, b) =>
+        String(a.title || "").localeCompare(String(b.title || ""), undefined, { sensitivity: "base" })
+      );
       if (countEl) countEl.textContent = recipes.length;
 
       if (!recipes.length) {
@@ -2302,13 +2304,6 @@ renderCoachOutput(
                 ${r.cook_time ? `<span>Cook: ${esc(r.cook_time)}</span>` : ""}
                 <span>${ingredients.length} ingredients · ${steps.length} steps</span>
               </div>
-              ${
-                steps.length
-                  ? `<ul style="margin:8px 0 0; padding-left:20px; font-size:0.86rem; color:var(--muted);">
-                      ${steps.map((s) => `<li style="margin-bottom:4px;">${esc(s)}</li>`).join("")}
-                    </ul>`
-                  : ""
-              }
             </div>`;
         })
         .join("");
