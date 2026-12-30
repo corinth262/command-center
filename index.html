@@ -2373,10 +2373,28 @@ renderCoachOutput(
         return;
       }
 
+      const parseMaybeJson = (val) => {
+        if (typeof val !== "string") return val;
+        const trimmed = val.trim();
+        if (!trimmed.startsWith("[") && !trimmed.startsWith("{")) return val;
+        try {
+          return JSON.parse(trimmed);
+        } catch {
+          return val;
+        }
+      };
+
       const countItems = (val) => {
-        if (Array.isArray(val)) return val.filter((x) => String(x || "").trim()).length;
-        if (typeof val === "string") {
-          return val
+        const parsed = parseMaybeJson(val);
+        if (Array.isArray(parsed)) {
+          return parsed.filter((x) => {
+            if (typeof x === "string") return x.trim().length > 0;
+            if (x && typeof x === "object") return Boolean(x.text || x.name || x.item || x.step);
+            return false;
+          }).length;
+        }
+        if (typeof parsed === "string") {
+          return parsed
             .split(/\r?\n/)
             .map((s) => s.replace(/^[-*•\d.)\s]+/, "").trim())
             .filter(Boolean).length;
@@ -2384,11 +2402,18 @@ renderCoachOutput(
         return 0;
       };
 
+      const pillStyle = (bg, fg, border) =>
+        `display:inline-flex; align-items:center; font-size:0.72rem; font-weight:600; line-height:1.2; padding:3px 9px; border-radius:999px; background:${bg}; color:${fg}; border:1px solid ${border};`;
+
       list.innerHTML = filtered
         .map((r) => {
           const category = (r.category || "").trim();
-          const ingCount = countItems(r.ingredients ?? r.ingredient_list);
-          const stepCount = countItems(r.instructions ?? r.steps ?? r.directions);
+          const ingSource = r.ingredients ?? r.ingredient_list ?? r.ingredients_json;
+          const stepSource =
+            r.instructions ?? r.steps ?? r.directions ?? r.method ?? r.instructions_json ?? r.steps_json;
+
+          const ingCount = countItems(ingSource);
+          const stepCount = countItems(stepSource);
           const timeMeta = [r.prep_time, r.cook_time, r.servings ? `${r.servings} servings` : ""]
             .filter(Boolean)
             .join(" · ");
@@ -2399,16 +2424,16 @@ renderCoachOutput(
                 <div class="card-title">${escapeHtml(r.title || "Untitled Recipe")}</div>
                 ${
                   category
-                    ? `<span style="flex-shrink:0; font-size:0.72rem; font-weight:600; padding:3px 9px; border-radius:999px; background:rgba(59,130,246,0.16); color:#93c5fd; border:1px solid rgba(59,130,246,0.35);">${escapeHtml(category)}</span>`
+                    ? `<span style="flex-shrink:0; ${pillStyle("#1d4ed8", "#f8fafc", "#60a5fa")}">${escapeHtml(category)}</span>`
                     : ""
                 }
               </div>
               ${timeMeta ? `<div class="card-meta" style="margin-top:4px;">${escapeHtml(timeMeta)}</div>` : ""}
               <div style="display:flex; flex-wrap:wrap; gap:6px; margin-top:8px;">
-                <span style="font-size:0.72rem; padding:2px 8px; border-radius:999px; background:rgba(16,185,129,0.14); color:#6ee7b7; border:1px solid rgba(16,185,129,0.3);">
+                <span style="${pillStyle("#065f46", "#ecfdf5", "#34d399")}">
                   ${ingCount} ingredient${ingCount === 1 ? "" : "s"}
                 </span>
-                <span style="font-size:0.72rem; padding:2px 8px; border-radius:999px; background:rgba(245,158,11,0.14); color:#fcd34d; border:1px solid rgba(245,158,11,0.3);">
+                <span style="${pillStyle("#92400e", "#fffbeb", "#fbbf24")}">
                   ${stepCount} step${stepCount === 1 ? "" : "s"}
                 </span>
               </div>
