@@ -668,7 +668,14 @@
       </div>
       <div id="recipesList"></div>
     </section>
-
+<!-- RECIPES TAB -->
+    <section id="tab-recipes" class="tab-view">
+      <div class="section-title">
+        <span>Recipes (<span id="recipeCount">0</span>)</span>
+        <button class="mini-btn primary" type="button" onclick="openRecipeModal()">+ Add / Extract Recipe</button>
+      </div>
+      <div id="recipesList"></div>
+    </section>
     <!-- TAB 6: VEHICLES -->
     <section id="tab-vehicles" class="tab-view">
       <div class="pill-row" id="vehiclePills"></div>
@@ -706,6 +713,9 @@
     <button class="nav-btn" data-tab="vault" onclick="switchTab('vault')">
       <span class="nav-icon">🗄️</span><span>Vault</span>
     </button>
+    <button class="nav-btn" data-tab="recipes" onclick="switchTab('recipes')">
+        <span class="nav-icon">🍳</span><span>Recipes</span>
+      </button>
     <button class="nav-btn" data-tab="vehicles" onclick="switchTab('vehicles')">
       <span class="nav-icon">🚗</span><span>Cars</span>
     </button>
@@ -1405,8 +1415,10 @@
         review: "Weekly Review",
         vault: "Vault",
         vehicles: "Vehicles",
+        recipes: "Recipes",
       };
       document.getElementById("headerTitle").textContent = titles[tab];
+      if (tab === "recipes") renderRecipes();
     }
 
     // ── BOARD SWIPE SUPPORT ───────────────────────────────────────
