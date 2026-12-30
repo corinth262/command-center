@@ -659,14 +659,6 @@
         <button class="pill" data-vtype="idea" onclick="setVaultType('idea')">Ideas</button>
       </div>
       <div id="vaultList"></div>
-      <div class="section-title" style="margin-top: 20px;">
-        <span>Recipes</span>
-        <span id="recipeCount">0</span>
-      </div>
-      <div style="display:flex; gap:8px; margin-bottom:10px; flex-wrap:wrap;">
-        <button type="button" class="mini-btn primary" onclick="openRecipeModal()">+ Add / Extract Recipe</button>
-      </div>
-      <div id="recipesList"></div>
     </section>
 <!-- RECIPES TAB -->
     <section id="tab-recipes" class="tab-view">
@@ -2219,8 +2211,10 @@ renderCoachOutput(
       );
       renderVault();
     }
-    function renderVault() {
-      let items = state.notes;
+   function renderVault() {
+      let items = (state.notes || []).filter(
+        (n) => n.note_type !== "recipe" && String(n.category || "").toLowerCase() !== "recipes"
+      );
       if (vaultTypeFilter !== "all") items = items.filter((n) => n.note_type === vaultTypeFilter);
       document.getElementById("vaultList").innerHTML = items.length
         ? items
