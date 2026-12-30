@@ -1058,11 +1058,17 @@
         <h2 id="recipeModalTitle">Recipe</h2>
         <button class="icon-btn" type="button" onclick="closeModal('recipeModal')">✕</button>
       </div>
-
-      <label for="recRawInput">Paste Raw Recipe / Text / URL (Optional — Gemini Extract)</label>
-      <textarea id="recRawInput" rows="4" placeholder="Paste ingredients + steps or recipe text, then tap Extract with Gemini..."></textarea>
-      <div class="btn-row" style="margin-top:6px;">
-        <button type="button" class="btn btn-secondary" onclick="extractRecipeWithGemini()">✨ Extract with Gemini</button>
+      <div id="recipeCookModeBar" style="display:none; margin-bottom:12px;">
+        <div class="btn-row">
+          <button type="button" class="btn btn-secondary" onclick="openCookModeFromModal()">🍳 Full-Screen Cook Mode</button>
+        </div>
+      </div>
+      <div id="recipeGeminiExtractSection" style="margin-bottom:12px;">
+        <label for="recRawInput">Paste Raw Recipe / Text / URL (Optional – Gemini Extract)</label>
+        <textarea id="recRawInput" rows="4" placeholder="Paste ingredients + steps or recipe text, then tap Extract with Gemini..."></textarea>
+        <div class="btn-row" style="margin-top:6px;">
+          <button type="button" class="btn btn-secondary" onclick="extractRecipeWithGemini()">✨ Extract with Gemini</button>
+        </div>
       </div>
 
       <label for="recTitle">Title</label>
@@ -1100,9 +1106,6 @@
 
       <label for="recNotes">Notes</label>
       <textarea id="recNotes" rows="2" placeholder="Optional tips or swaps..."></textarea>
-      <div class="btn-row" style="margin-top:8px;">
-     <button type="button" class="btn btn-secondary" onclick="openCookModeFromModal()">🍳 Full-Screen Cook Mode</button>
-     </div>
       <div id="recipeModalStatus" style="font-size:0.8rem; color:var(--muted); margin-top:8px;"></div>
 
       <div class="btn-row">
@@ -2446,11 +2449,15 @@ renderCoachOutput(
     function openRecipeModal(recipeId = null) {
       editingRecipeId = recipeId;
       const r = recipeId ? (state.recipes || []).find((x) => x.id === recipeId) : null;
+      const isEditing = Boolean(r);
 
       document.getElementById("recipeModalTitle").textContent = r ? "Edit Recipe" : "Add / Extract Recipe";
       document.getElementById("recArchiveBtn").style.display = r ? "inline-block" : "none";
       document.getElementById("recGroceryBtn").style.display = r ? "inline-block" : "none";
       document.getElementById("recipeModalStatus").textContent = "";
+
+      document.getElementById("recipeCookModeBar").style.display = isEditing ? "" : "none";
+      document.getElementById("recipeGeminiExtractSection").style.display = isEditing ? "none" : "";
 
       document.getElementById("recRawInput").value = r?.source_text || "";
       document.getElementById("recTitle").value = r?.title || "";
