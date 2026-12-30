@@ -1833,7 +1833,24 @@
       daily_plan: null,
       last_synced_at: null,
     };
-
+    function formatClock12h(value) {
+    if (!value) return "";
+    const str = String(value).trim();
+    const hm = str.match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/);
+    if (hm) {
+      const h24 = Number(hm[1]);
+      const suffix = h24 >= 12 ? "PM" : "AM";
+      const h12 = h24 % 12 || 12;
+      return `${h12}:${hm[2]} ${suffix}`;
+    }
+    const d = new Date(str);
+    if (Number.isNaN(d.getTime())) return str;
+    return d.toLocaleTimeString("en-US", {
+      hour: "numeric",
+      minute: "2-digit",
+      hour12: true,
+    });
+  }
     function formatEventTime(ev) {
   if (ev.is_all_day) return "All Day";
   const fmtOne = (val) => {
@@ -2122,7 +2139,9 @@
           ${plan.summary ? `<div class="plan-summary">${esc(plan.summary)}</div>` : ""}
           ${blocks
             .map((b) => {
-              const timeStr = b.start && b.end ? `${b.start}–${b.end}` : (b.start || "Anytime");
+              const start12 = formatClock12h(b.start);
+              const end12 = formatClock12h(b.end);
+              const timeStr = start12 && end12 ? `${start12}-${end12}` : (start12 || "Anytime");
               return `
                 <div class="plan-row ${b.done ? "done" : ""}">
                   <input type="checkbox" class="item-check" ${b.done ? "checked" : ""}
