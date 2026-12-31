@@ -2023,37 +2023,80 @@
         : `<div class="empty">Nothing In Progress. Move a card from Backlog to get started.</div>`;
 
       // 6. Open Tasks (Overdue + Due Today)
-      const activeTasks = state.tasks.filter((t) => !t.is_done && !isTaskFromInactiveCard(t));
-      const overdueTasks = sortTasksList(
-        activeTasks.filter((t) => {
-          const earliest = getEarliestTaskDateStr(t);
-          return Boolean(earliest && earliest < todayStr);
-        })
-      );
-      const dueTodayTasks = sortTasksList(
-        activeTasks.filter((t) => {
-          const earliest = getEarliestTaskDateStr(t);
-          return Boolean(earliest && earliest === todayStr);
-        })
-      );
+     // 6. Open Tasks (Overdue + Due Today) — roll up Kanban-linked tasks into their card
+   const activeTasks = state.tasks.filter((t) => !t.is_done && !isTaskFromInactiveCard(t));
 
-      document.getElementById("todayOverdueCount").textContent = overdueTasks.length;
-      document.getElementById("todayOverdueList").innerHTML = overdueTasks.length
-        ? overdueTasks
-            .map(
-              (t) =>
-                `<div style="display:flex; align-items:center; gap:6px; margin-bottom:6px;">
-                  <div style="flex:1; min-width:0;">${taskHtml(t).replace('margin-bottom: 8px;', 'margin-bottom: 0;')}</div>
-                  <button type="button" class="mini-btn" style="flex-shrink:0;" onclick="deferTaskToTomorrow('${escAttr(t.id)}', event)">+1d</button>
-                </div>`
-            )
-            .join("")
-        : `<div class="empty" style="padding:10px;">No overdue tasks.</div>`;
+   const overdueAll = activeTasks.filter((t) => {
+     const earliest = getEarliestTaskDateStr(t);
+     return Boolean(earliest && earliest < todayStr);
+   });
+   const dueTodayAll = activeTasks.filter((t) => {
+     const earliest = getEarliestTaskDateStr(t);
+     return Boolean(earliest && earliest === todayStr);
+   });
 
-      document.getElementById("todayTaskCount").textContent = dueTodayTasks.length;
-      document.getElementById("todayTasksList").innerHTML = dueTodayTasks.length
-        ? dueTodayTasks.map((t) => taskHtml(t)).join("")
-        : `<div class="empty">Nothing due today! You're all caught up.</div>`;
+   const overdueStandalone = sortTasksList(overdueAll.filter((t) => !t.parent_card_id));
+   const dueTodayStandalone = sortTasksList(dueTodayAll.filter((t) => !t.parent_card_id));
+
+   function rollupKanbanCards(taskList, mode) {
+     const map = new Map();
+     for (const t of taskList) {
+       if (!t.parent_card_id) continue;
+       const card = state.kanban_cards.find((c) => c.id === t.parent_card_id);
+       if (!card) continue;
+       if (!map.has(card.id)) {
+         map.set(card.id, { card, count: 0, titles: [] });
+       }
+       const entry = map.get(card.id);
+       entry.count += 1;
+       entry.titles.push(t.title);
+     }
+     return [...map.values()]
+       .sort((a, b) => (a.card.title || "").localeCompare(b.card.title || ""))
+       .map(({ card, count, titles }) => {
+         const color = getLabelColor(card.pillar);
+         const badgeCls = mode === "overdue" ? "overdue" : "kanban";
+         const labelText = mode === "overdue" ? `${count} overdue` : `${count} due today`;
+         return `
+           <div class="card" onclick="openEditor('kanban', '${escAttr(card.id)}')" style="cursor:pointer; border-left: 4px solid ${color}; margin-bottom: 8px;">
+             <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+               <div class="item-title" style="margin:0;">📋 ${esc(card.title)}</div>
+               <span class="badge ${badgeCls}">${esc(labelText)}</span>
+             </div>
+             <div class="item-meta" style="margin-top:4px;">
+               <span class="badge" style="background:${hexToRgba(color, 0.18)}; color:${color};">${esc(card.pillar || "Board")}</span>
+               <span>${esc(titles.slice(0, 2).join(" · "))}${titles.length > 2 ? ` +${titles.length - 2} more` : ""}</span>
+             </div>
+           </div>`;
+       });
+   }
+
+   const overdueCardRows = rollupKanbanCards(overdueAll, "overdue");
+   const dueTodayCardRows = rollupKanbanCards(dueTodayAll, "today");
+
+   const overdueTotalCount = overdueStandalone.length + overdueCardRows.length;
+   const dueTodayTotalCount = dueTodayStandalone.length + dueTodayCardRows.length;
+
+   const overdueTaskRows = overdueStandalone.map(
+     (t) =>
+       `<div style="display:flex; align-items:center; gap:6px; margin-bottom:6px;">
+         <div style="flex:1; min-width:0;">${taskHtml(t).replace('margin-bottom: 8px;', 'margin-bottom: 0;')}</div>
+         <button type="button" class="mini-btn" style="flex-shrink:0;" onclick="deferTaskToTomorrow('${escAttr(t.id)}', event)">+1d</button>
+       </div>`
+   );
+
+   document.getElementById("todayOverdueCount").textContent = overdueTotalCount;
+   document.getElementById("todayOverdueList").innerHTML =
+     overdueCardRows.length || overdueTaskRows.length
+       ? [...overdueCardRows, ...overdueTaskRows].join("")
+       : `<div class="empty" style="padding:10px;">No overdue tasks.</div>`;
+
+   const dueTodayTaskRows = dueTodayStandalone.map((t) => taskHtml(t));
+   document.getElementById("todayTaskCount").textContent = dueTodayTotalCount;
+   document.getElementById("todayTasksList").innerHTML =
+     dueTodayCardRows.length || dueTodayTaskRows.length
+       ? [...dueTodayCardRows, ...dueTodayTaskRows].join("")
+       : `<div class="empty">Nothing due today! You're all caught up.</div>`;
 
       // 3. Calendar
       const calEvents = briefingState.calendar_events || [];
