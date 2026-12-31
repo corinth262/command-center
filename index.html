@@ -886,9 +886,15 @@
         <input type="date" id="edDue" />
 
         <div id="oneOffReminderWrap">
-          <label>Reminder Date & Time (Optional)</label>
-          <input type="datetime-local" id="edReminder" />
-        </div>
+       <label>Reminder Date & Time (Optional)</label>
+       <div class="two-col">
+         <input type="date" id="edReminderDate" />
+         <input type="text" id="edReminderTimeText" placeholder="e.g. 9:30 AM" inputmode="text" />
+       </div>
+       <div style="font-size:0.72rem; color:var(--muted); margin-top:4px;">
+         Tap the date for a calendar. Type a time (like <code>9:30 AM</code> or <code>14:15</code>), or leave blank.
+       </div>
+     </div>
       </div>
 
       <!-- Kanban-specific fields -->
@@ -3541,15 +3547,17 @@ let wakeLockSentinel = null;
           document.getElementById("edDue").value = item.due_at ? item.due_at.slice(0, 10) : "";
 
           if (item.reminder_at) {
-            const d = new Date(item.reminder_at + (item.reminder_at.endsWith("Z") ? "" : "Z"));
-            const off = d.getTimezoneOffset() * 60000;
-            const localIso = new Date(d.getTime() - off).toISOString();
-            document.getElementById("edReminder").value = localIso.slice(0, 16);
-            document.getElementById("edReminderTime").value = localIso.slice(11, 16);
-          } else {
-            document.getElementById("edReminder").value = "";
-            document.getElementById("edReminderTime").value = "";
-          }
+         const d = new Date(item.reminder_at + (item.reminder_at.endsWith("Z") ? "" : "Z"));
+         const off = d.getTimezoneOffset() * 60000;
+         const localIso = new Date(d.getTime() - off).toISOString();
+         document.getElementById("edReminderDate").value = localIso.slice(0, 10);
+         document.getElementById("edReminderTimeText").value = formatClock12h(localIso.slice(11, 16));
+         document.getElementById("edReminderTime").value = localIso.slice(11, 16);
+       } else {
+         document.getElementById("edReminderDate").value = "";
+         document.getElementById("edReminderTimeText").value = "";
+         document.getElementById("edReminderTime").value = "";
+       }
         } else if (type === "kanban") {
           const item = state.kanban_cards.find((x) => x.id === id);
           document.getElementById("edTitle").value = item.title;
@@ -3663,7 +3671,23 @@ let wakeLockSentinel = null;
       renderEmbeddedTasks(editingItem.id);
       showToast("Sub-task added");
     }
-
+    function parseTypedTimeTo24h(raw) {
+  const s = String(raw || "").trim().toLowerCase();
+  if (!s) return null;
+  const m = s.match(/^(\d{1,2})(?::?(\d{2}))?\s*(am|pm)?$/);
+  if (!m) return null;
+  let hour = Number(m[1]);
+  const min = m[2] ? Number(m[2]) : 0;
+  const mer = m[3] || "";
+  if (min < 0 || min > 59) return null;
+  if (mer === "am") {
+    if (hour === 12) hour = 0;
+  } else if (mer === "pm") {
+    if (hour < 12) hour += 12;
+  }
+  if (hour < 0 || hour > 23) return null;
+  return `${String(hour).padStart(2, "0")}:${String(min).padStart(2, "0")}`;
+}
     async function saveItem() {
       const type = document.getElementById("edType").value;
       const title = document.getElementById("edTitle").value.trim() || "Untitled";
@@ -3682,9 +3706,17 @@ let wakeLockSentinel = null;
               reminder_at = new Date(`${baseDate}T${timeVal}`).toISOString().slice(0, 16);
             }
           } else {
-            const rawRem = document.getElementById("edReminder").value;
-            reminder_at = rawRem ? new Date(rawRem).toISOString().slice(0, 16) : null;
-          }
+         const remDate = document.getElementById("edReminderDate").value;
+         const rawTime = document.getElementById("edReminderTimeText").value.trim();
+         if (remDate) {
+           const parsed24 = rawTime ? parseTypedTimeTo24h(rawTime) : "09:00";
+           if (!parsed24) {
+             showToast("Invalid time — try 9:30 AM or 14:15");
+             return;
+           }
+           reminder_at = new Date(`${remDate}T${parsed24}`).toISOString().slice(0, 16);
+         }
+       }
 
           const targetVal = document.getElementById("edTaskTarget").value || "";
           let parent_card_id = null;
