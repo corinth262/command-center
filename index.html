@@ -668,7 +668,7 @@
   <main>
     <!-- TAB 1: TODAY -->
     <section id="tab-today" class="tab-view active">
-      <!-- 1. Morning Status Strip -->
+      <!-- 1. Compact Header Strip -->
       <div class="brief-strip">
         <div>
           <div id="todayDateLabel" style="font-size:0.98rem; font-weight:700;">Today</div>
@@ -679,10 +679,9 @@
             ✨ Regenerate Plan
           </button>
         </div>
-        <div class="brief-stats" style="width:100%;" id="todayStatsStrip"></div>
       </div>
 
-      <!-- 2. Gemini Day Plan -->
+      <!-- 2. Day Plan Summary & Deferrals -->
       <div class="section-title">
         <span>Day Plan</span>
         <span id="dayPlanProgress">0 / 0</span>
@@ -691,39 +690,25 @@
         <div class="empty" style="padding:12px;">No day plan generated yet.</div>
       </div>
 
-      <!-- 3. Today's Calendar -->
+      <!-- 3. Unified On Tap Today Checklist -->
       <div class="section-title">
-        <span>Today's Calendar</span>
-        <span id="todayCalCount">0</span>
+        <span>On Tap Today</span>
+        <span id="todayChecklistCount">0</span>
       </div>
-      <div id="todayCalendarList"></div>
+      <div class="pill-row" id="todayFilterPills">
+        <button type="button" class="pill active" data-tfilter="all" onclick="setTodayFilter('all')">All</button>
+        <button type="button" class="pill" data-tfilter="calendar" onclick="setTodayFilter('calendar')">Calendar</button>
+        <button type="button" class="pill" data-tfilter="task" onclick="setTodayFilter('task')">Tasks</button>
+        <button type="button" class="pill" data-tfilter="kanban" onclick="setTodayFilter('kanban')">Boards</button>
+      </div>
+      <div id="todayChecklist"></div>
 
-      <!-- 4. Actionable Emails -->
+      <!-- 4. Actionable Emails (Triage Queue) -->
       <div class="section-title">
         <span>Actionable Emails</span>
         <span id="todayEmailCount">0</span>
       </div>
       <div id="todayEmailList"></div>
-
-      <!-- 5. In Progress (Kanban Focus) -->
-      <div class="section-title">
-        <span>In Progress</span>
-        <span id="wipBadge">0 / 3</span>
-      </div>
-      <div id="todayFocusList"></div>
-
-      <!-- 6. Open Tasks (Overdue + Due Today) -->
-      <div class="section-title">
-        <span>Overdue Tasks</span>
-        <span id="todayOverdueCount">0</span>
-      </div>
-      <div id="todayOverdueList"></div>
-
-      <div class="section-title">
-        <span>Due Today</span>
-        <span id="todayTaskCount">0</span>
-      </div>
-      <div id="todayTasksList"></div>
     </section>
 
     <!-- TAB 2: BOARD (KANBAN) -->
@@ -1336,6 +1321,7 @@
     let taskCategoryFilter = "All";
     let vaultTypeFilter = "all";
     let selectedReviewDate = null;
+    let todayFilter = "all";
     let selectedVehicleId = null;
     let editingItem = null;
     let editingMaintId = null;
@@ -1995,24 +1981,299 @@
         showToast("Error deferring task");
       }
     }
+    function buildTodayChecklistItems(todayStr) {
+      const planBlocks = Array.isArray(briefingState.daily_plan?.blocks)
+        ? briefingState.daily_plan.blocks
+        : [];
 
-    function renderToday() {
-      const todayStr = getLocalTodayStr();
-      const dateLabelEl = document.getElementById("todayDateLabel");
-      if (dateLabelEl) {
-        const d = new Date(`${todayStr}T12:00:00`);
-        dateLabelEl.textContent = d.toLocaleDateString([], {
-          weekday: "short",
-          month: "short",
-          day: "numeric",
+      const findMatchingPlanBlock = (sourceType, sourceId, title) => {
+        if (sourceId) {
+          const byId = planBlocks.find(
+            (b) => b.source_type === sourceType && String(b.source_id) === String(sourceId)
+          );
+          if (byId) return byId;
+        }
+        const norm = (title || "").trim().toLowerCase();
+        if (!norm) return null;
+        return planBlocks.find((b) => (b.title || "").trim().toLowerCase() === norm) || null;
+      };
+
+      const parseClockMinutes = (val) => {
+        if (!val) return null;
+        const str = String(val).trim();
+        const hm = str.match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/);
+        if (hm) return Number(hm[1]) * 60 + Number(hm[2]);
+        const d = new Date(str);
+        if (Number.isNaN(d.getTime())) return null;
+        return d.getHours() * 60 + d.getMinutes();
+      };
+
+      const items = [];
+
+      // 1. Calendar events (always have a timestamp or all-day flag)
+      for (const ev of briefingState.calendar_events || []) {
+        const matchedBlock = findMatchingPlanBlock("calendar", ev.id, ev.title);
+        const mins = ev.is_all_day ? null : parseClockMinutes(ev.start_at);
+        items.push({
+          key: `cal:${ev.id}`,
+          kind: "calendar",
+          badge: ev.is_all_day ? "All-Day" : "Cal",
+          title: ev.title || "Untitled Event",
+          meta: [formatEventTime(ev), ev.calendar_label, ev.location].filter(Boolean).join(" · "),
+          color: ev.calendar_color || "#3b82f6",
+          timeMinutes: mins,
+          isAllDay: Boolean(ev.is_all_day),
+          isOverdue: false,
+          done: Boolean(matchedBlock?.done),
+          planBlockId: matchedBlock?.id || null,
+          sourceId: ev.id,
         });
       }
-      const syncEl = document.getElementById("todaySyncMeta");
-      if (syncEl) {
-        syncEl.textContent = briefingState.last_synced_at
-          ? `Synced ${briefingState.last_synced_at}`
-          : "Waiting to sync…";
+
+      // 2. Active Kanban boards (In Progress)
+      const wipCards = sortCardsByDate(
+        (state.kanban_cards || []).filter((c) => c.status === "this_week")
+      );
+      for (const card of wipCards) {
+        const linkedOpen = (state.tasks || []).filter(
+          (t) => t.parent_card_id === card.id && !t.is_done
+        );
+        const overdueCount = linkedOpen.filter((t) => {
+          const d = getEarliestTaskDateStr(t);
+          return Boolean(d && d < todayStr);
+        }).length;
+        const dueTodayCount = linkedOpen.filter((t) => {
+          const d = getEarliestTaskDateStr(t);
+          return Boolean(d && d === todayStr);
+        }).length;
+
+        const matchedBlock = findMatchingPlanBlock("kanban", card.id, card.title);
+        const statusBits = [card.pillar || "Board"];
+        if (overdueCount) statusBits.push(`${overdueCount} overdue`);
+        if (dueTodayCount) statusBits.push(`${dueTodayCount} due today`);
+
+        items.push({
+          key: `kanban:${card.id}`,
+          kind: "kanban",
+          badge: overdueCount ? "Board · Overdue" : "Board",
+          title: card.title || "Untitled Board",
+          meta: statusBits.join(" · "),
+          color: getLabelColor(card.pillar),
+          timeMinutes: null,
+          isAllDay: false,
+          isOverdue: overdueCount > 0,
+          done: Boolean(matchedBlock?.done),
+          planBlockId: matchedBlock?.id || null,
+          sourceId: card.id,
+        });
       }
+
+      // 3. Overdue & Due Today tasks (standalone + Kanban-linked deduplicated)
+      const activeTasks = (state.tasks || []).filter((t) => !t.is_done);
+      for (const t of activeTasks) {
+        const earliest = getEarliestTaskDateStr(t);
+        if (!earliest || earliest > todayStr) continue;
+        const isTaskOverdue = earliest < todayStr;
+        const matchedBlock = findMatchingPlanBlock("task", t.id, t.title);
+
+        let timeMinutes = null;
+        if (t.reminder_at) {
+          const iso =
+            t.reminder_at.endsWith("Z") || t.reminder_at.includes("+")
+              ? t.reminder_at
+              : `${t.reminder_at}Z`;
+          const d = new Date(iso);
+          if (!Number.isNaN(d.getTime()) && getTaskReminderDateStr(t) === todayStr) {
+            timeMinutes = d.getHours() * 60 + d.getMinutes();
+          }
+        }
+
+        const parentCard = t.parent_card_id
+          ? (state.kanban_cards || []).find((c) => c.id === t.parent_card_id)
+          : null;
+
+        items.push({
+          key: `task:${t.id}`,
+          kind: "task",
+          badge: isTaskOverdue ? "Overdue" : "Today",
+          title: t.title || "Untitled Task",
+          meta: [
+            timeMinutes !== null ? formatClock12h(`${String(Math.floor(timeMinutes / 60)).padStart(2, "0")}:${String(timeMinutes % 60).padStart(2, "0")}`) : "No time",
+            parentCard ? `Board: ${parentCard.title}` : t.category || "General",
+          ]
+            .filter(Boolean)
+            .join(" · "),
+          color: parentCard ? getLabelColor(parentCard.pillar) : getLabelColor(t.pillar),
+          timeMinutes,
+          isAllDay: false,
+          isOverdue: isTaskOverdue,
+          done: Boolean(t.is_done || matchedBlock?.done),
+          planBlockId: matchedBlock?.id || null,
+          sourceId: t.id,
+        });
+      }
+
+      // Sort: incomplete first; timed items chronologically; then overdue/today/boards; completed at bottom
+      return items.sort((a, b) => {
+        if (a.done !== b.done) return a.done ? 1 : -1;
+
+        const aTimed = a.timeMinutes !== null && !a.isAllDay;
+        const bTimed = b.timeMinutes !== null && !b.isAllDay;
+        if (aTimed !== bTimed) return aTimed ? -1 : 1;
+        if (aTimed && bTimed && a.timeMinutes !== b.timeMinutes) {
+          return a.timeMinutes - b.timeMinutes;
+        }
+
+        const rank = (x) => (x.isOverdue ? 0 : x.kind === "task" ? 1 : x.kind === "calendar" ? 2 : 3);
+        const rDiff = rank(a) - rank(b);
+        if (rDiff !== 0) return rDiff;
+
+        return (a.title || "").localeCompare(b.title || "");
+      });
+    }
+    function setTodayFilter(filter) {
+  todayFilter = filter || "all";
+  document.querySelectorAll("#todayFilterPills .pill").forEach((p) =>
+    p.classList.toggle("active", p.dataset.tfilter === todayFilter)
+  );
+  renderToday();
+}
+
+async function toggleTodayItem(kind, sourceId, planBlockId, checked) {
+  if (kind === "task" && sourceId) {
+    await toggleTask(sourceId, checked);
+  }
+  if (planBlockId) {
+    await togglePlanBlockDone(planBlockId, checked);
+  }
+  renderToday();
+}
+    function renderToday() {
+  const todayStr = getLocalTodayStr();
+  const dateLabelEl = document.getElementById("todayDateLabel");
+  if (dateLabelEl) {
+    const d = new Date(`${todayStr}T12:00:00`);
+    dateLabelEl.textContent = d.toLocaleDateString([], {
+      weekday: "short",
+      month: "short",
+      day: "numeric",
+    });
+  }
+  const syncEl = document.getElementById("todaySyncMeta");
+  if (syncEl) {
+    syncEl.textContent = briefingState.last_synced_at
+      ? `Synced ${briefingState.last_synced_at}`
+      : "Waiting to sync…";
+  }
+
+  // Day Plan summary & deferrals (no duplicate schedule rows)
+  const plan = briefingState.daily_plan;
+  const blocks = Array.isArray(plan?.blocks) ? plan.blocks : [];
+  const doneBlocks = blocks.filter((b) => b.done).length;
+  document.getElementById("dayPlanProgress").textContent = `${doneBlocks} / ${blocks.length}`;
+  const deferItems = Array.isArray(plan?.defer) ? plan.defer : [];
+
+  const planCard = document.getElementById("dayPlanCard");
+  if (!plan || (!plan.summary && !deferItems.length && !blocks.length)) {
+    planCard.innerHTML = `<div class="empty" style="padding:12px;">No day plan generated yet. Tap <strong>✨ Regenerate Plan</strong> above to build today's schedule.</div>`;
+  } else {
+    const deferHtml = deferItems.length
+      ? `<details style="margin-top:10px; border-top:1px solid var(--border); padding-top:8px;">
+           <summary style="font-size:0.8rem; font-weight:700; color:var(--muted); cursor:pointer;">Suggested to Defer (${deferItems.length})</summary>
+           <ul style="margin:6px 0 0; padding-left:18px; font-size:0.82rem; color:var(--muted);">
+             ${deferItems.map((d) => `<li><strong>${esc(d.title || "")}</strong>${d.reason ? ` — ${esc(d.reason)}` : ""}</li>`).join("")}
+           </ul>
+         </details>`
+      : "";
+    planCard.innerHTML = `
+      ${plan.summary ? `<div class="plan-summary" style="margin-bottom:0;">${esc(plan.summary)}</div>` : `<div style="font-size:0.84rem; color:var(--muted);">${blocks.length} planned blocks synced to your checklist below.</div>`}
+      ${deferHtml}`;
+  }
+
+  // Unified On Tap Today checklist (completed items sink to bottom)
+  const allItems = buildTodayChecklistItems(todayStr);
+  const filtered = todayFilter === "all"
+    ? allItems
+    : allItems.filter((it) => it.kind === todayFilter);
+  const remainingCount = allItems.filter((it) => !it.done).length;
+  document.getElementById("todayChecklistCount").textContent = `${remainingCount} left`;
+
+  const checklistEl = document.getElementById("todayChecklist");
+  if (!filtered.length) {
+    checklistEl.innerHTML = `<div class="empty">Nothing on tap for this filter today.</div>`;
+  } else {
+    const openRows = filtered.filter((it) => !it.done);
+    const doneRows = filtered.filter((it) => it.done);
+
+    const renderRow = (it) => {
+      const badgeCls = it.isOverdue ? "overdue" : it.kind === "kanban" ? "kanban" : "";
+      const onClickAttr =
+        it.kind === "kanban"
+          ? `onclick="openEditor('kanban', '${escAttr(it.sourceId)}')"`
+          : it.kind === "task"
+          ? `onclick="openEditor('task', '${escAttr(it.sourceId)}')"`
+          : "";
+      const deferBtn =
+        it.kind === "task" && it.isOverdue && !it.done
+          ? `<button type="button" class="mini-btn" style="flex-shrink:0;" onclick="deferTaskToTomorrow('${escAttr(it.sourceId)}', event)">+1d</button>`
+          : "";
+
+      return `
+        <div class="item-row ${it.done ? "done" : ""}" style="border-left: 4px solid ${esc(it.color)};">
+          <input type="checkbox" class="item-check" ${it.done ? "checked" : ""}
+            onchange="toggleTodayItem('${escAttr(it.kind)}', '${escAttr(it.sourceId)}', '${escAttr(it.planBlockId || "")}', this.checked)" />
+          <div class="item-content" ${onClickAttr} style="${onClickAttr ? "cursor:pointer;" : "cursor:default;"}">
+            <div class="item-title">${esc(it.title)}</div>
+            <div class="item-meta">
+              <span class="badge ${badgeCls}">${esc(it.badge)}</span>
+              ${it.meta ? `<span>${esc(it.meta)}</span>` : ""}
+            </div>
+          </div>
+          ${deferBtn}
+        </div>`;
+    };
+
+    const doneDivider = doneRows.length
+      ? `<div class="section-title" style="margin-top:14px;"><span>Completed</span><span>${doneRows.length}</span></div>`
+      : "";
+
+    checklistEl.innerHTML = openRows.map(renderRow).join("") + doneDivider + doneRows.map(renderRow).join("");
+  }
+
+  // Actionable Emails (separate triage queue)
+  const emails = briefingState.email_action_items || [];
+  document.getElementById("todayEmailCount").textContent = emails.length;
+  document.getElementById("todayEmailList").innerHTML = emails.length
+    ? emails
+        .map((em) => {
+          const threadId = em.thread_key || String(em.id || "").replace(/^gm_/, "");
+          const fallbackUrl = threadId
+            ? `https://mail.google.com/mail/u/0/#all/${encodeURIComponent(threadId)}`
+            : "";
+          const gmailUrl = em.permalink || fallbackUrl;
+          return `
+            <div class="email-row">
+              <div style="flex:1; min-width:0;">
+                ${gmailUrl ? `<a href="${escAttr(gmailUrl)}" target="_blank" rel="noopener noreferrer" style="color:inherit; text-decoration:none; display:block;">` : ""}
+                  <div class="item-title">${esc(em.subject)}</div>
+                  <div class="item-meta">
+                    <span class="badge ${em.priority === "high" ? "overdue" : ""}">${esc(em.priority || "normal")}</span>
+                    ${em.sender ? `<span>${esc(em.sender)}</span>` : ""}
+                    ${gmailUrl ? `<span style="color:var(--accent);">↗ Open in Gmail</span>` : ""}
+                  </div>
+                  ${em.summary ? `<div style="font-size:0.83rem; color:var(--muted); margin-top:4px;">${esc(em.summary)}</div>` : ""}
+                ${gmailUrl ? `</a>` : ""}
+              </div>
+              <div class="row-actions">
+                <button type="button" class="mini-btn success" onclick="dismissEmailItem('${escAttr(em.id)}', true)">✓ Done</button>
+                <button type="button" class="mini-btn primary" onclick="promoteEmailToTask('${escAttr(em.id)}')">→ Task</button>
+                <button type="button" class="mini-btn" onclick="dismissEmailItem('${escAttr(em.id)}', false)">Hide</button>
+              </div>
+            </div>`;
+        })
+        .join("")
+    : `<div class="card" style="text-align:center; color:var(--muted); font-size:0.84rem; padding:12px;">Inbox clear — no emails waiting on action.</div>`;
+}
 
       // 5. In Progress Kanban Focus
       const wip = Number(state.settings.wip_limit || 3);
