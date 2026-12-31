@@ -2022,9 +2022,8 @@
         ? focus.map(cardHtml).join("")
         : `<div class="empty">Nothing In Progress. Move a card from Backlog to get started.</div>`;
 
-      // 6. Open Tasks (Overdue + Due Today)
      // 6. Open Tasks (Overdue + Due Today) — roll up Kanban-linked tasks into their card
-   const activeTasks = state.tasks.filter((t) => !t.is_done && !isTaskFromInactiveCard(t));
+   const activeTasks = state.tasks.filter((t) => !t.is_done);
 
    const overdueAll = activeTasks.filter((t) => {
      const earliest = getEarliestTaskDateStr(t);
