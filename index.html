@@ -3603,7 +3603,7 @@ let wakeLockSentinel = null;
           document.getElementById("edCue").value = item.trigger_cue || "";
           renderEmbeddedTasks(id);
           renderEmbeddedNotes(id);
-        } } else {
+         } else {
        const item = state.notes.find((x) => x.id === id);
        document.getElementById("edTitle").value = item.title;
        document.getElementById("edBody").innerHTML = item.rich_body || "";
