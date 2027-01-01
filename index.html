@@ -2050,13 +2050,18 @@
           (card.trigger_cue || "").trim() || "No trigger set.";
       }
 
-      document.getElementById("edType").closest("label").style.display = isExistingCard && !kanbanEditMode ? "none" : "";
-      document.getElementById("edType").style.display = isExistingCard && !kanbanEditMode ? "none" : "";
-      document.getElementById("edTitle").closest("label").style.display = isExistingCard && !kanbanEditMode ? "none" : "";
-      document.getElementById("edTitle").style.display = isExistingCard && !kanbanEditMode ? "none" : "";
-      document.querySelector("#editorModal .rte-toolbar").style.display = isExistingCard && !kanbanEditMode ? "none" : "flex";
-      document.getElementById("edBody").closest("label").style.display = isExistingCard && !kanbanEditMode ? "none" : "";
-      document.getElementById("edBody").style.display = isExistingCard && !kanbanEditMode ? "none" : "";
+      const hideGeneric = isExistingCard && !kanbanEditMode;
+      const typeLabel = document.getElementById("edType")?.previousElementSibling;
+      const titleLabel = document.getElementById("edTitle")?.previousElementSibling;
+      const bodyLabel = document.querySelector("#editorModal .rte-toolbar")?.previousElementSibling;
+
+      if (typeLabel && typeLabel.tagName === "LABEL") typeLabel.style.display = hideGeneric ? "none" : "";
+      document.getElementById("edType").style.display = hideGeneric ? "none" : "";
+      if (titleLabel && titleLabel.tagName === "LABEL") titleLabel.style.display = hideGeneric ? "none" : "";
+      document.getElementById("edTitle").style.display = hideGeneric ? "none" : "";
+      document.querySelector("#editorModal .rte-toolbar").style.display = hideGeneric ? "none" : "flex";
+      if (bodyLabel && bodyLabel.tagName === "LABEL") bodyLabel.style.display = hideGeneric ? "none" : "";
+      document.getElementById("edBody").style.display = hideGeneric ? "none" : "";
 
       document.getElementById("kanbanReviewSections").style.display = isExistingCard && !kanbanEditMode ? "block" : "none";
       document.getElementById("kanbanEditSections").style.display = !isExistingCard || kanbanEditMode ? "block" : "none";
