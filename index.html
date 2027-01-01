@@ -1456,6 +1456,29 @@
       if (!name) return "var(--border)";
       return (state.settings.label_colors || {})[name] || DEFAULT_LABEL_COLORS[name] || "#64748b";
     }
+    function categoryBadgeStyle(category) {
+      const key = String(category || "General").trim().toLowerCase();
+      const palette = {
+        work: "#3b82f6",
+        home: "#10b981",
+        family: "#ec4899",
+        finance: "#f59e0b",
+        health: "#14b8a6",
+        errands: "#8b5cf6",
+        practice: "#a855f7",
+        admin: "#64748b",
+        project: "#06b6d4",
+      };
+      let color = palette[key];
+      if (!color) {
+        let hash = 0;
+        for (let i = 0; i < key.length; i++) hash = (hash * 31 + key.charCodeAt(i)) | 0;
+        const hue = Math.abs(hash) % 360;
+        color = `hsl(${hue}, 72%, 58%)`;
+      }
+      const bg = color.startsWith("#") ? hexToRgba(color, 0.18) : color.replace("hsl(", "hsla(").replace(")", ", 0.18)");
+      return `background:${bg}; color:${color}; border:1px solid ${bg};`;
+    }
     function hexToRgba(hex, alpha) {
       const clean = String(hex || "#64748b").replace("#", "");
       if (clean.length !== 6) return `rgba(100,116,139,${alpha})`;
@@ -1882,7 +1905,10 @@
       return `<div class="card" onclick="openEditor('kanban', '${c.id}')" style="cursor:pointer; border-left: 4px solid ${labelColor};"><div class="item-title">${esc(c.title)}</div><div class="item-meta"><span class="badge" style="background:${hexToRgba(labelColor, 0.18)}; color:${labelColor};">${esc(c.pillar)}</span><span class="badge kanban">${openTaskCount} open ${openTaskCount === 1 ? "task" : "tasks"}</span>${practiceCount ? `<span class="badge done">${practiceCount} ${practiceCount === 1 ? "practice" : "practices"}</span>` : ""}</div></div>`;
     }
 
-    function selectReviewDay(dateStr) { selectedReviewDate = selectedReviewDate === dateStr ? null : dateStr; renderReview(); }
+    function selectReviewDay(dateStr) {
+      selectedReviewDate = selectedReviewDate === dateStr ? null : dateStr;
+      renderReview();
+    }
     async function moveCardStatus(id, newStatus, e) {
       if (e) e.stopPropagation();
       try { await api(`/api/kanban/${id}`, { method: "PATCH", body: JSON.stringify({ status: newStatus }) }); await loadAll(); showToast("Updated card"); }
@@ -1926,12 +1952,34 @@
         days.push({ dateStr, dayName: dayNames[d.getDay()], dayNum: d.getDate(), tasks: dueTasks });
       }
       stripEl.innerHTML = days.map((d) => `<div class="day-cell ${selectedReviewDate === d.dateStr ? "selected" : ""}" onclick="selectReviewDay('${d.dateStr}')"><div class="day-name">${d.dayName}</div><div class="day-num">${d.dayNum}</div><div class="day-count">${d.tasks.length}</div></div>`).join("");
+      const renderReviewCard = (c) => {
+      const labelColor = getLabelColor(c.pillar);
+      const openTaskCount = state.tasks.filter((t) => t.parent_card_id === c.id && !t.is_done).length;
+      const practiceCount = state.notes.filter(
+        (n) => n.parent_card_id === c.id && (n.note_type === "behavioral" || String(n.category || "").toLowerCase() === "practice")
+      ).length;
+      return `<div class="card" onclick="openEditor('kanban', '${c.id}')" style="cursor:pointer; border-left: 4px solid ${labelColor};"><div class="item-title">${esc(c.title)}</div><div class="item-meta"><span class="badge" style="background:${hexToRgba(labelColor, 0.18)}; color:${labelColor};">${esc(c.pillar)}</span><span class="badge kanban">${openTaskCount} open ${openTaskCount === 1 ? "task" : "tasks"}</span>${practiceCount ? `<span class="badge done">${practiceCount} ${practiceCount === 1 ? "practice" : "practices"}</span>` : ""}</div></div>`;
+    };
+      const cardMatchesSelectedDay = (c) => {
+      if (!selectedReviewDate) return true;
+      const cardDate = (c.due_date || c.target_date || c.date || "").slice(0, 10);
+      if (cardDate === selectedReviewDate) return true;
+      return (state.tasks || []).some(
+        (t) => t.parent_card_id === c.id && !t.is_done && getEarliestTaskDateStr(t) === selectedReviewDate
+      );
+    };
       const activeCards = sortCardsByDate(state.kanban_cards.filter((c) => c.status === "this_week"));
       document.getElementById("reviewWipBadge").textContent = `${activeCards.length} / ${state.settings.wip_limit || 3}`;
-      document.getElementById("reviewActiveCards").innerHTML = activeCards.map((c) => `<div class="card" onclick="openEditor('kanban', '${c.id}')"><div class="item-title">${esc(c.title)}</div></div>`).join("") || `<div class="empty">No active cards.</div>`;
+      const filteredActive = activeCards.filter(cardMatchesSelectedDay);
+    document.getElementById("reviewActiveCards").innerHTML =
+      filteredActive.map(renderReviewCard).join("") ||
+      `<div class="empty">${selectedReviewDate ? "No active cards due that day." : "No active cards."}</div>`;
       const backlogCards = sortCardsByDate(state.kanban_cards.filter((c) => c.status === "queue"));
       document.getElementById("reviewBacklogCount").textContent = backlogCards.length;
-      document.getElementById("reviewBacklogCards").innerHTML = backlogCards.map((c) => `<div class="card" onclick="openEditor('kanban', '${c.id}')"><div class="item-title">${esc(c.title)}</div></div>`).join("") || `<div class="empty">Backlog empty.</div>`;
+      const filteredBacklog = backlogCards.filter(cardMatchesSelectedDay);
+    document.getElementById("reviewBacklogCards").innerHTML =
+      filteredBacklog.map(renderReviewCard).join("") ||
+      `<div class="empty">${selectedReviewDate ? "No backlog cards due that day." : "Backlog empty."}</div>`;
     }
 
     function setTaskCategory(cat) { taskCategoryFilter = cat; renderTasks(); }
@@ -1948,7 +1996,7 @@
       document.getElementById("tasksList").innerHTML = sorted.length ? sorted.map(taskHtml).join("") : `<div class="empty">No tasks match this filter.</div>`;
     }
     function taskHtml(t) {
-      return `<div class="item-row ${t.is_done ? "done" : ""}"><input type="checkbox" class="item-check" ${t.is_done ? "checked" : ""} onchange="toggleTask('${t.id}', this.checked)" /><div class="item-content" onclick="openEditor('task', '${t.id}')"><div class="item-title">${esc(t.title)}</div><div class="item-meta"><span class="badge">${esc(t.category)}</span></div></div></div>`;
+      return `<div class="item-row ${t.is_done ? "done" : ""}"><input type="checkbox" class="item-check" ${t.is_done ? "checked" : ""} onchange="toggleTask('${t.id}', this.checked)" /><div class="item-content" onclick="openEditor('task', '${t.id}')"><div class="item-title">${esc(t.title)}</div><div class="item-meta"><span class="badge" style="${categoryBadgeStyle(t.category)}">${esc(t.category || "General")}</span></div></div></div>`;
     }
     async function toggleTask(id, checked) {
       await api(`/api/tasks/${id}`, { method: "PATCH", body: JSON.stringify({ is_done: checked ? 1 : 0 }) });
