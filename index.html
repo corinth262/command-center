@@ -1902,7 +1902,11 @@
       const practiceCount = state.notes.filter(
         (n) => n.parent_card_id === c.id && (n.note_type === "behavioral" || String(n.category || "").toLowerCase() === "practice")
       ).length;
-      return `<div class="card" onclick="openEditor('kanban', '${c.id}')" style="cursor:pointer; border-left: 4px solid ${labelColor};"><div class="item-title">${esc(c.title)}</div><div class="item-meta"><span class="badge" style="background:${hexToRgba(labelColor, 0.18)}; color:${labelColor};">${esc(c.pillar)}</span><span class="badge kanban">${openTaskCount} open ${openTaskCount === 1 ? "task" : "tasks"}</span>${practiceCount ? `<span class="badge done">${practiceCount} ${practiceCount === 1 ? "practice" : "practices"}</span>` : ""}</div></div>`;
+      const sprintBadge = c.sprint ? `<span class="badge">${esc(c.sprint)}</span>` : "";
+      const cueLine = (c.trigger_cue || "").trim()
+        ? `<div class="rich-preview" style="margin-top:6px;">Trigger: ${esc(c.trigger_cue)}</div>`
+        : "";
+      return `<div class="card" onclick="openEditor('kanban', '${c.id}')" style="cursor:pointer; border-left: 4px solid ${labelColor};"><div class="item-title">${esc(c.title)}</div><div class="item-meta"><span class="badge" style="background:${hexToRgba(labelColor, 0.18)}; color:${labelColor};">${esc(c.pillar)}</span>${sprintBadge}<span class="badge kanban">${openTaskCount} open ${openTaskCount === 1 ? "task" : "tasks"}</span>${practiceCount ? `<span class="badge done">${practiceCount} ${practiceCount === 1 ? "practice" : "practices"}</span>` : ""}</div>${cueLine}</div>`;
     }
 
     function selectReviewDay(dateStr) {
@@ -1930,7 +1934,44 @@
     function openWeeklyReviewModal() {
       currentWeekKey = getCurrentMondayKey();
       document.getElementById("wrModalTitle").textContent = `Weekly Evaluation (${currentWeekKey})`;
+      document.getElementById("wrModalStatus").textContent = "";
+      document.getElementById("wrSaveBtn").onclick = () => saveWeeklyReview(false);
+      document.getElementById("wrCoachBtn").onclick = () => saveWeeklyReview(true);
       document.getElementById("weeklyReviewModal").classList.add("open");
+    }
+
+    async function saveWeeklyReview(withCoach = false) {
+      const statusEl = document.getElementById("wrModalStatus");
+      const payload = {
+        week_key: currentWeekKey || getCurrentMondayKey(),
+        rating: document.getElementById("wrRating").value,
+        recap: document.getElementById("wrRecap").value.trim(),
+        went_well: document.getElementById("wrWell").value.trim(),
+        didnt_go_well: document.getElementById("wrBad").value.trim(),
+        next_week_goals: document.getElementById("wrNext").value.trim(),
+      };
+      if (statusEl) statusEl.textContent = withCoach ? "Saving & generating Gemini coaching…" : "Saving evaluation…";
+      try {
+        if (withCoach) {
+          const aiRes = await api("/api/ai", {
+            method: "POST",
+            body: JSON.stringify({ mode: "weekly_review", payload }),
+          });
+          payload.coach_output = aiRes?.data || aiRes || "";
+          const outEl = document.getElementById("wrCoachOut");
+          if (outEl) renderCoachOutput(outEl, payload.coach_output);
+        }
+        await api("/api/weekly-review", {
+          method: "POST",
+          body: JSON.stringify(payload),
+        });
+        closeModal("weeklyReviewModal");
+        showToast(withCoach ? "Evaluation & coaching saved" : "Evaluation saved");
+      } catch (e) {
+        console.error("saveWeeklyReview failed:", e);
+        if (statusEl) statusEl.textContent = "Could not save evaluation — check connection or API endpoint.";
+        showToast("Error saving evaluation");
+      }
     }
     function renderWeeklyReviewPanel() {
       const el = document.getElementById("weeklyReviewPanel");
@@ -1951,15 +1992,37 @@
         const dueTasks = sortTasksList(state.tasks.filter((t) => !t.is_done && getEarliestTaskDateStr(t) === dateStr));
         days.push({ dateStr, dayName: dayNames[d.getDay()], dayNum: d.getDate(), tasks: dueTasks });
       }
-      stripEl.innerHTML = days.map((d) => `<div class="day-cell ${selectedReviewDate === d.dateStr ? "selected" : ""}" onclick="selectReviewDay('${d.dateStr}')"><div class="day-name">${d.dayName}</div><div class="day-num">${d.dayNum}</div><div class="day-count">${d.tasks.length}</div></div>`).join("");
+      const weekTotal = days.reduce((sum, d) => sum + d.tasks.length, 0);
+      const weekTotalEl = document.getElementById("reviewWeekTotal");
+      if (weekTotalEl) weekTotalEl.textContent = `${weekTotal} due`;
+      sstripEl.innerHTML = days.map((d) => {
+        const count = d.tasks.length;
+        const countClass = count >= 5 ? "high" : count >= 3 ? "med" : count >= 1 ? "low" : "";
+        return `<div class="day-cell ${selectedReviewDate === d.dateStr ? "selected" : ""}" onclick="selectReviewDay('${d.dateStr}')"><div class="day-name">${d.dayName}</div><div class="day-num">${d.dayNum}</div><div class="day-count ${countClass}">${count}</div></div>`;
+      }).join("");
+      const dayTasksEl = document.getElementById("reviewDayTasks");
+      if (dayTasksEl) {
+        if (!selectedReviewDate) {
+          dayTasksEl.innerHTML = "";
+        } else {
+          const picked = days.find((d) => d.dateStr === selectedReviewDate);
+          const pickedTasks = picked ? picked.tasks : [];
+          dayTasksEl.innerHTML = pickedTasks.length
+            ? `<div class="section-title" style="margin-top:8px;"><span>Due ${esc(selectedReviewDate)}</span><span>${pickedTasks.length}</span></div>` + pickedTasks.map(taskHtml).join("")
+            : `<div class="empty" style="padding:10px;">No tasks due on ${esc(selectedReviewDate)}.</div>`;
+        }
+      }
       const renderReviewCard = (c) => {
-      const labelColor = getLabelColor(c.pillar);
-      const openTaskCount = state.tasks.filter((t) => t.parent_card_id === c.id && !t.is_done).length;
-      const practiceCount = state.notes.filter(
-        (n) => n.parent_card_id === c.id && (n.note_type === "behavioral" || String(n.category || "").toLowerCase() === "practice")
-      ).length;
-      return `<div class="card" onclick="openEditor('kanban', '${c.id}')" style="cursor:pointer; border-left: 4px solid ${labelColor};"><div class="item-title">${esc(c.title)}</div><div class="item-meta"><span class="badge" style="background:${hexToRgba(labelColor, 0.18)}; color:${labelColor};">${esc(c.pillar)}</span><span class="badge kanban">${openTaskCount} open ${openTaskCount === 1 ? "task" : "tasks"}</span>${practiceCount ? `<span class="badge done">${practiceCount} ${practiceCount === 1 ? "practice" : "practices"}</span>` : ""}</div></div>`;
-    };
+        const labelColor = getLabelColor(c.pillar);
+        const openTaskCount = state.tasks.filter((t) => t.parent_card_id === c.id && !t.is_done).length;
+        const practiceCount = state.notes.filter(
+          (n) => n.parent_card_id === c.id && (n.note_type === "behavioral" || String(n.category || "").toLowerCase() === "practice")
+        ).length;
+        const actionsHtml = c.status === "this_week"
+          ? `<div class="review-card-actions"><button type="button" class="mini-btn success" onclick="moveCardStatus('${c.id}', 'done', event)">✓ Complete</button><button type="button" class="mini-btn" onclick="moveCardStatus('${c.id}', 'queue', event)">← Backlog</button></div>`
+          : `<div class="review-card-actions"><button type="button" class="mini-btn primary" onclick="moveCardStatus('${c.id}', 'this_week', event)">→ In Progress</button></div>`;
+        return `<div class="card" onclick="openEditor('kanban', '${c.id}')" style="cursor:pointer; border-left: 4px solid ${labelColor};"><div class="item-title">${esc(c.title)}</div><div class="item-meta"><span class="badge" style="background:${hexToRgba(labelColor, 0.18)}; color:${labelColor};">${esc(c.pillar)}</span><span class="badge kanban">${openTaskCount} open ${openTaskCount === 1 ? "task" : "tasks"}</span>${practiceCount ? `<span class="badge done">${practiceCount} ${practiceCount === 1 ? "practice" : "practices"}</span>` : ""}</div>${actionsHtml}</div>`;
+      };
       const cardMatchesSelectedDay = (c) => {
       if (!selectedReviewDate) return true;
       const cardDate = (c.due_date || c.target_date || c.date || "").slice(0, 10);
@@ -1996,7 +2059,15 @@
       document.getElementById("tasksList").innerHTML = sorted.length ? sorted.map(taskHtml).join("") : `<div class="empty">No tasks match this filter.</div>`;
     }
     function taskHtml(t) {
-      return `<div class="item-row ${t.is_done ? "done" : ""}"><input type="checkbox" class="item-check" ${t.is_done ? "checked" : ""} onchange="toggleTask('${t.id}', this.checked)" /><div class="item-content" onclick="openEditor('task', '${t.id}')"><div class="item-title">${esc(t.title)}</div><div class="item-meta"><span class="badge" style="${categoryBadgeStyle(t.category)}">${esc(t.category || "General")}</span></div></div></div>`;
+      const dueDate = getEarliestTaskDateStr(t);
+      const overdue = isOverdue(t);
+      const dueBadge = dueDate
+        ? `<span class="badge ${overdue ? "overdue" : ""}">${overdue ? "Overdue · " : "📅 "}${esc(dueDate)}</span>`
+        : "";
+      const recurBadge = t.recurrence
+        ? `<span class="badge">↻ ${esc(t.recurrence)}</span>`
+        : "";
+      return `<div class="item-row ${t.is_done ? "done" : ""}"><input type="checkbox" class="item-check" ${t.is_done ? "checked" : ""} onchange="toggleTask('${t.id}', this.checked)" /><div class="item-content" onclick="openEditor('task', '${t.id}')"><div class="item-title">${esc(t.title)}</div><div class="item-meta"><span class="badge" style="${categoryBadgeStyle(t.category)}">${esc(t.category || "General")}</span>${dueBadge}${recurBadge}</div></div></div>`;
     }
     async function toggleTask(id, checked) {
       await api(`/api/tasks/${id}`, { method: "PATCH", body: JSON.stringify({ is_done: checked ? 1 : 0 }) });
@@ -2015,7 +2086,16 @@
     function renderVault() {
       let items = (state.notes || []).filter((n) => n.note_type !== "recipe" && n.note_type !== "behavioral" && String(n.category || "").toLowerCase() !== "recipes");
       if (vaultTypeFilter !== "all") items = items.filter((n) => n.note_type === vaultTypeFilter);
-      document.getElementById("vaultList").innerHTML = items.length ? items.map((n) => `<div class="card" onclick="openEditor('${n.note_type}', '${n.id}')"><div class="item-title">${esc(n.title)}</div><div class="item-meta"><span class="badge">${esc(n.note_type)}</span><span class="badge done">${esc(n.category)}</span></div></div>`).join("") : `<div class="empty">Your vault is empty.</div>`;
+      document.getElementById("vaultList").innerHTML = items.length ? items.map((n) => {
+        const typeStr = String(n.note_type || "").trim().toLowerCase();
+        const catStr = String(n.category || "").trim();
+        const catLower = catStr.toLowerCase();
+        const isDup = !catStr || catLower === typeStr || catLower === `${typeStr}s`;
+        const catBadge = isDup ? "" : `<span class="badge" style="${categoryBadgeStyle(catStr)}">${esc(catStr)}</span>`;
+        const linkedCard = n.parent_card_id ? state.kanban_cards.find((c) => c.id === n.parent_card_id) : null;
+        const linkBadge = linkedCard ? `<span class="badge kanban">↗ ${esc(linkedCard.title)}</span>` : "";
+        const preview = (n.rich_body || "").trim() ? `<div class="rich-preview">${n.rich_body}</div>` : "";
+        return `<div class="card" onclick="openEditor('${n.note_type}', '${n.id}')" style="cursor:pointer;"><div class="item-title">${esc(n.title)}</div><div class="item-meta"><span class="badge">${esc(n.note_type)}</span>${catBadge}${linkBadge}</div>${preview}</div>`;
     }
 
     function parseJsonArray(val) {
@@ -2030,14 +2110,24 @@
     function renderRecipes() {
       const list = document.getElementById("recipesList");
       if (!list) return;
-      const recipes = state.recipes || [];
+      const allRecipes = state.recipes || [];
+      const filterEl = document.getElementById("recipeCategoryFilter");
+      if (filterEl) {
+        const uniqueCats = [...new Set(allRecipes.map((r) => String(r.category || "Uncategorized").trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+        filterEl.innerHTML = `<option value="all">All Categories</option>` + uniqueCats.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join("");
+        filterEl.value = uniqueCats.includes(recipeCategoryFilter) ? recipeCategoryFilter : "all";
+        if (filterEl.value !== recipeCategoryFilter) recipeCategoryFilter = "all";
+      }
+      const recipes = recipeCategoryFilter === "all"
+        ? allRecipes
+        : allRecipes.filter((r) => String(r.category || "Uncategorized").trim() === recipeCategoryFilter);
       document.getElementById("recipeCount").textContent = String(recipes.length);
       list.innerHTML = recipes.length
         ? recipes.map((r) => {
             const ingredients = parseJsonArray(r.ingredients_json);
             const count = ingredients.length;
             const cat = r.category || "Uncategorized";
-            return `<div class="card" onclick="openRecipeModal('${escapeHtml(r.id)}')" style="cursor:pointer;"><div class="item-title">${escapeHtml(r.title || "Untitled Recipe")}</div><div class="item-meta" style="margin-top:6px;"><span class="badge">${escapeHtml(cat)}</span><span class="badge done">${count} ${count === 1 ? "ingredient" : "ingredients"}</span></div></div>`;
+            return `<div class="card" onclick="openRecipeModal('${escapeHtml(r.id)}')" style="cursor:pointer;"><div class="item-title">${escapeHtml(r.title || "Untitled Recipe")}</div><div class="item-meta" style="margin-top:6px;"><span class="badge" style="${categoryBadgeStyle(cat)}">${escapeHtml(cat)}</span><span class="badge done">${count} ${count === 1 ? "ingredient" : "ingredients"}</span></div></div>`;
           }).join("")
         : `<div class="empty">No recipes yet.</div>`;
     }
@@ -2058,6 +2148,7 @@
       document.getElementById("recIngredients").value = parseJsonArray(r?.ingredients_json).join("\n");
       document.getElementById("recInstructions").value = parseJsonArray(r?.instructions_json).join("\n");
       document.getElementById("recNotes").value = r?.notes || "";
+      document.getElementById("recRawInput").value = "";
       document.getElementById("recipeModalStatus").textContent = "";
       document.getElementById("recipeModal").classList.add("open");
     }
@@ -2065,15 +2156,46 @@
       const payload = {
         title: document.getElementById("recTitle").value.trim() || "Untitled Recipe",
         category: document.getElementById("recCategory").value.trim() || "Dinner",
+        servings: document.getElementById("recServings").value.trim(),
+        prep_time: document.getElementById("recPrep").value.trim(),
+        cook_time: document.getElementById("recCook").value.trim(),
         ingredients: parseJsonArray(document.getElementById("recIngredients").value),
         instructions: parseJsonArray(document.getElementById("recInstructions").value),
+        notes: document.getElementById("recNotes").value.trim(),
       };
       if (editingRecipeId) await api(`/api/recipes/${editingRecipeId}`, { method: "PATCH", body: JSON.stringify(payload) });
       else await api("/api/recipes", { method: "POST", body: JSON.stringify(payload) });
       closeModal("recipeModal"); await loadAll(); showToast("Recipe saved");
     }
     async function archiveRecipe() { if (editingRecipeId) { await api(`/api/recipes/${editingRecipeId}`, { method: "PATCH", body: JSON.stringify({ is_archived: 1 }) }); closeModal("recipeModal"); await loadAll(); } }
-    async function exportRecipeToGrocery() {}
+    async function exportRecipeToGrocery() {
+      const ingredients = parseJsonArray(document.getElementById("recIngredients").value);
+      const statusEl = document.getElementById("recipeModalStatus");
+      if (!ingredients.length) {
+        showToast("No ingredients to add.");
+        return;
+      }
+      if (statusEl) statusEl.textContent = "Adding ingredients to Grocery List…";
+      try {
+        for (const ing of ingredients) {
+          await api("/api/tasks", {
+            method: "POST",
+            body: JSON.stringify({
+              title: ing,
+              category: "Grocery List",
+              rich_body: "",
+            }),
+          });
+        }
+        await loadAll();
+        if (statusEl) statusEl.textContent = `Added ${ingredients.length} ${ingredients.length === 1 ? "item" : "items"} to Grocery List.`;
+        showToast(`Added ${ingredients.length} to Grocery List`);
+      } catch (e) {
+        console.error("exportRecipeToGrocery failed:", e);
+        if (statusEl) statusEl.textContent = "Could not add ingredients to Grocery List.";
+        showToast("Error adding to Grocery List");
+      }
+    }
     async function extractRecipeWithGemini() {
       const rawText = document.getElementById("recRawInput").value.trim();
       const statusEl = document.getElementById("recipeModalStatus");
@@ -2211,7 +2333,14 @@ async function requestWakeLock() {
       document.getElementById("edTaskTarget").innerHTML = `<optgroup label="Lists & Categories">${catOpts}</optgroup>` + (cardOpts ? `<optgroup label="Kanban Cards">${cardOpts}</optgroup>` : "");
       document.getElementById("edTaskPillar").innerHTML = `<option value="">None</option>` + pillarOpts;
       document.getElementById("edPillar").innerHTML = pillarOpts;
-      document.getElementById("edNoteCat").innerHTML = (state.settings.vault_categories || []).map((c) => `<option value="${escAttr(c)}">${esc(c)}</option>`).join("");
+      const edTypeNow = document.getElementById("edType").value;
+      const hiddenVaultCats = new Set(["note", "notes", "idea", "ideas", "recipe", "recipes"]);
+      const vaultCats = (state.settings.vault_categories || []).filter((c) => !hiddenVaultCats.has(String(c || "").trim().toLowerCase()));
+      if (edTypeNow === "behavioral" && !vaultCats.some((c) => String(c).toLowerCase() === "practice")) {
+        vaultCats.unshift("Practice");
+      }
+      if (!vaultCats.length) vaultCats.push("General");
+      document.getElementById("edNoteCat").innerHTML = vaultCats.map((c) => `<option value="${escAttr(c)}">${esc(c)}</option>`).join("");
       document.getElementById("edNoteKanban").innerHTML = `<option value="">None</option>` + state.kanban_cards.map((c) => `<option value="${escAttr(c.id)}">${esc(c.title)} (${esc(c.pillar)})</option>`).join("");
     }
     let kanbanEditMode = false;
@@ -2309,7 +2438,23 @@ async function requestWakeLock() {
       document.getElementById("fields-kanban").style.display = t === "kanban" ? "block" : "none";
       document.getElementById("fields-note").style.display = (t === "note" || t === "idea" || t === "behavioral") ? "block" : "none";
       if (t === "task") { syncTaskPillarVisibility(); syncRecurrenceFields(); }
-      if (t === "note" || t === "idea" || t === "behavioral") syncOpenKanbanBtn();
+      if (t === "note" || t === "idea" || t === "behavioral") {
+        const noteCatSelect = document.getElementById("edNoteCat");
+        const currentVal = noteCatSelect.value;
+        const hiddenVaultCats = new Set(["note", "notes", "idea", "ideas", "recipe", "recipes"]);
+        const vaultCats = (state.settings.vault_categories || []).filter((c) => !hiddenVaultCats.has(String(c || "").trim().toLowerCase()));
+        if (t === "behavioral" && !vaultCats.some((c) => String(c).toLowerCase() === "practice")) {
+          vaultCats.unshift("Practice");
+        }
+        if (!vaultCats.length) vaultCats.push("General");
+        noteCatSelect.innerHTML = vaultCats.map((c) => `<option value="${escAttr(c)}">${esc(c)}</option>`).join("");
+        if (t === "behavioral") {
+          noteCatSelect.value = "Practice";
+        } else if (vaultCats.includes(currentVal)) {
+          noteCatSelect.value = currentVal;
+        }
+        syncOpenKanbanBtn();
+      }
     }
     function formatReminder(val) {
       if (!val) return "";
@@ -2356,7 +2501,11 @@ async function requestWakeLock() {
         } else {
           const item = state.notes.find((x) => x.id === id);
           const noteCatSelect = document.getElementById("edNoteCat");
-          const catVal = item.category || (item.note_type === "behavioral" ? "Practice" : "Notes");
+          const hiddenVaultCats = new Set(["note", "notes", "idea", "ideas", "recipe", "recipes"]);
+          const rawCat = String(item.category || "").trim();
+          const catVal = item.note_type === "behavioral"
+            ? (rawCat || "Practice")
+            : (!rawCat || hiddenVaultCats.has(rawCat.toLowerCase()) ? "General" : rawCat);
           if (catVal && ![...noteCatSelect.options].some((o) => o.value === catVal)) {
             const opt = document.createElement("option");
             opt.value = catVal;
