@@ -233,6 +233,59 @@
     .practice-note-preview li {
       margin-bottom: 4px;
     }
+    .header-title-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      min-width: 0;
+    }
+    .header-title-group h2 {
+      margin: 0;
+      font-size: 1.05rem;
+      word-break: break-word;
+    }
+    .review-section {
+      margin-top: 14px;
+    }
+    .review-section-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+    .review-section-head label {
+      margin: 0;
+    }
+    .review-box {
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      font-size: 0.9rem;
+      line-height: 1.45;
+    }
+    .linked-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border);
+    }
+    .linked-row:last-child {
+      border-bottom: none;
+    }
+    .linked-row-main {
+      flex: 1;
+      min-width: 0;
+      cursor: pointer;
+    }
+    .linked-row-actions {
+      display: flex;
+      gap: 4px;
+      flex-shrink: 0;
+    }
 
     .spec-grid {
       display: grid;
@@ -822,8 +875,18 @@
   <div class="modal-backdrop" id="editorModal">
     <div class="modal">
       <div class="modal-header">
-        <h2 id="editorHeading">Quick Capture</h2>
-        <button class="icon-btn" onclick="closeModal('editorModal')">✕</button>
+        <div class="header-title-group" id="editorHeaderDefault">
+          <h2 id="editorHeading">Quick Capture</h2>
+        </div>
+        <div class="header-title-group" id="kanbanReviewHeader" style="display:none;">
+          <h2 id="kanbanReviewTitle">Card Title</h2>
+          <span class="badge kanban">Kanban</span>
+          <span class="badge" id="kanbanReviewSprint">2027-Q1</span>
+        </div>
+        <div style="display:flex; gap:6px; align-items:center;">
+          <button type="button" class="icon-btn" id="kanbanEditToggleBtn" style="display:none;" onclick="toggleKanbanEditMode()">Edit</button>
+          <button class="icon-btn" onclick="closeModal('editorModal')">✕</button>
+        </div>
       </div>
 
       <label>Item Type</label>
@@ -886,41 +949,67 @@
       </div>
 
       <div id="fields-kanban" style="display:none;">
-        <label>Column / Status</label>
-        <select id="edStatus">
-          <option value="queue">Backlog</option>
-          <option value="this_week">In Progress</option>
-          <option value="done">Complete</option>
-        </select>
-        <label>Label / Pillar</label>
-        <select id="edPillar"></select>
-        <label>Sprint / Quarter</label>
-        <select id="edSprint">
-          <option value="2027-Q1">2027-Q1</option>
-          <option value="2027-Q2">2027-Q2</option>
-          <option value="2027-Q3">2027-Q3</option>
-          <option value="2027-Q4">2027-Q4</option>
-          <option value="Ongoing">Ongoing</option>
-        </select>
-        <label>Trigger / When-Then Cue</label>
-        <input type="text" id="edCue" placeholder="e.g., After morning coffee..." />
-        <div id="embeddedTasksBox" style="display:none; margin-top:12px;">
-          <label>Linked Sub-Tasks</label>
-          <div id="embeddedTasksList"></div>
-          <div style="display:flex; flex-direction:column; gap:6px; margin-top:8px; padding:10px; background:var(--bg); border:1px solid var(--border); border-radius:10px;">
-            <input type="text" id="newSubTaskTitle" placeholder="Add linked task..." />
-            <div style="display:flex; gap:6px; align-items:center;">
-              <input type="datetime-local" id="newSubTaskReminder" style="flex:1; font-size:0.85rem; padding:8px;" />
-              <button type="button" class="icon-btn" onclick="addSubTask()" style="background:var(--accent); color:#fff; padding:9px 14px;">Add</button>
+        <div id="kanbanReviewSections">
+          <div class="review-section">
+            <label>Details</label>
+            <div class="review-box" id="kanbanReviewDetails"></div>
+          </div>
+
+          <div class="review-section">
+            <label>Trigger</label>
+            <div class="review-box" id="kanbanReviewTrigger"></div>
+          </div>
+
+          <div class="review-section">
+            <div class="review-section-head">
+              <label>Practice &amp; Agreements</label>
+              <button type="button" class="mini-btn primary" onclick="draftNoteFromCard('behavioral')">+ Add</button>
+            </div>
+            <div class="practice-box" id="embeddedPracticeList" style="margin-top:0;"></div>
+          </div>
+
+          <div class="review-section" id="embeddedTasksBox">
+            <div class="review-section-head">
+              <label>Linked Sub-Tasks</label>
+            </div>
+            <div id="embeddedTasksList"></div>
+            <div style="display:flex; flex-direction:column; gap:6px; margin-top:8px; padding:10px; background:var(--bg); border:1px solid var(--border); border-radius:10px;">
+              <input type="text" id="newSubTaskTitle" placeholder="Add linked task..." />
+              <div style="display:flex; gap:6px; align-items:center;">
+                <input type="datetime-local" id="newSubTaskReminder" style="flex:1; font-size:0.85rem; padding:8px;" />
+                <button type="button" class="icon-btn" onclick="addSubTask()" style="background:var(--accent); color:#fff; padding:9px 14px;">Add</button>
+              </div>
             </div>
           </div>
+
+          <div class="review-section" id="embeddedNotesBox">
+            <div class="review-section-head">
+              <label>Linked Notes</label>
+              <button type="button" class="mini-btn" onclick="draftNoteFromCard('note')">+ Add</button>
+            </div>
+            <div id="embeddedNotesList"></div>
+          </div>
         </div>
-        <div id="embeddedNotesBox" style="display:none; margin-top:12px;">
-          <label>Practice & Agreements (from Linked Notes)</label>
-          <div id="embeddedNotesPreview" class="practice-box" style="display:none;"></div>
-          <label style="margin-top:10px;">Linked Notes</label>
-          <button type="button" class="btn btn-secondary" style="margin-top:6px;margin-bottom:8px;font-size:12px;padding:6px 10px;" onclick="draftNoteFromCard()">+ Draft Linked Note</button>
-          <div id="embeddedNotesList"></div>
+
+        <div id="kanbanEditSections" style="display:none;">
+          <label>Column / Status</label>
+          <select id="edStatus">
+            <option value="queue">Backlog</option>
+            <option value="this_week">In Progress</option>
+            <option value="done">Complete</option>
+          </select>
+          <label>Label / Pillar</label>
+          <select id="edPillar"></select>
+          <label>Sprint / Quarter</label>
+          <select id="edSprint">
+            <option value="2027-Q1">2027-Q1</option>
+            <option value="2027-Q2">2027-Q2</option>
+            <option value="2027-Q3">2027-Q3</option>
+            <option value="2027-Q4">2027-Q4</option>
+            <option value="Ongoing">Ongoing</option>
+          </select>
+          <label>Trigger / When-Then Cue</label>
+          <input type="text" id="edCue" placeholder="e.g., After morning coffee..." />
         </div>
       </div>
 
@@ -1940,12 +2029,70 @@
       document.getElementById("edNoteCat").innerHTML = (state.settings.vault_categories || []).map((c) => `<option value="${escAttr(c)}">${esc(c)}</option>`).join("");
       document.getElementById("edNoteKanban").innerHTML = `<option value="">None</option>` + state.kanban_cards.map((c) => `<option value="${escAttr(c.id)}">${esc(c.title)} (${esc(c.pillar)})</option>`).join("");
     }
-    function draftNoteFromCard() {
+    let kanbanEditMode = false;
+    let draftNoteTypeForCard = "behavioral";
+
+    function setKanbanModalMode(card, isEditing) {
+      kanbanEditMode = Boolean(isEditing);
+      const isExistingCard = Boolean(card && editingItem?.type === "kanban");
+
+      document.getElementById("editorHeaderDefault").style.display = isExistingCard ? "none" : "flex";
+      document.getElementById("kanbanReviewHeader").style.display = isExistingCard ? "flex" : "none";
+      document.getElementById("kanbanEditToggleBtn").style.display = isExistingCard ? "inline-block" : "none";
+      document.getElementById("kanbanEditToggleBtn").textContent = kanbanEditMode ? "Done Editing" : "Edit";
+
+      if (isExistingCard) {
+        document.getElementById("kanbanReviewTitle").textContent = card.title || "Untitled Card";
+        document.getElementById("kanbanReviewSprint").textContent = card.sprint || "2027-Q1";
+        document.getElementById("kanbanReviewDetails").innerHTML =
+          (card.rich_body || "").trim() || `<span style="color:var(--muted);">No details added.</span>`;
+        document.getElementById("kanbanReviewTrigger").textContent =
+          (card.trigger_cue || "").trim() || "No trigger set.";
+      }
+
+      document.getElementById("edType").closest("label").style.display = isExistingCard && !kanbanEditMode ? "none" : "";
+      document.getElementById("edType").style.display = isExistingCard && !kanbanEditMode ? "none" : "";
+      document.getElementById("edTitle").closest("label").style.display = isExistingCard && !kanbanEditMode ? "none" : "";
+      document.getElementById("edTitle").style.display = isExistingCard && !kanbanEditMode ? "none" : "";
+      document.querySelector("#editorModal .rte-toolbar").style.display = isExistingCard && !kanbanEditMode ? "none" : "flex";
+      document.getElementById("edBody").closest("label").style.display = isExistingCard && !kanbanEditMode ? "none" : "";
+      document.getElementById("edBody").style.display = isExistingCard && !kanbanEditMode ? "none" : "";
+
+      document.getElementById("kanbanReviewSections").style.display = isExistingCard && !kanbanEditMode ? "block" : "none";
+      document.getElementById("kanbanEditSections").style.display = !isExistingCard || kanbanEditMode ? "block" : "none";
+      document.querySelector("#editorModal .btn-row").style.display = !isExistingCard || kanbanEditMode ? "flex" : "none";
+    }
+
+    function toggleKanbanEditMode() {
+      if (!editingItem || editingItem.type !== "kanban") return;
+      const card = state.kanban_cards.find((c) => c.id === editingItem.id);
+      if (!card) return;
+      setKanbanModalMode(card, !kanbanEditMode);
+    }
+
+    async function archiveLinkedItem(endpoint, id, onDone) {
+      try {
+        await api(`/api/${endpoint}/${id}`, { method: "PATCH", body: JSON.stringify({ is_archived: 1 }) });
+        await loadAll();
+        if (onDone) onDone();
+        showToast("Archived");
+      } catch (e) {
+        showToast("Error archiving item");
+      }
+    }
+    function draftNoteFromCard(noteType = "behavioral") {
       const cardId = editingItem?.id || "";
-      if (!cardId) { showToast("Save the Kanban card first."); return; }
+      if (!cardId) {
+        showToast("Save the Kanban card first.");
+        return;
+      }
+      draftNoteTypeForCard = noteType;
       returnToKanbanId = cardId;
-      openEditor("behavioral", null);
+      openEditor(noteType, null);
       document.getElementById("edNoteKanban").value = cardId;
+      if (noteType === "behavioral") {
+        document.getElementById("edNoteCat").value = "Practice";
+      }
       syncOpenKanbanBtn();
     }
     function syncOpenKanbanBtn() {
@@ -1991,6 +2138,7 @@
       document.getElementById("deleteBtn").style.display = id ? "inline-block" : "none";
       document.getElementById("embeddedTasksBox").style.display = "none";
       document.getElementById("embeddedNotesBox").style.display = "none";
+      setKanbanModalMode(null, defaultType === "kanban" && !id);
 
       if (id) {
         if (type === "task") {
@@ -2014,11 +2162,20 @@
           document.getElementById("edCue").value = item.trigger_cue || "";
           renderEmbeddedTasks(id);
           renderEmbeddedNotes(id);
+          setKanbanModalMode(item, false);
         } else {
           const item = state.notes.find((x) => x.id === id);
+          const noteCatSelect = document.getElementById("edNoteCat");
+          const catVal = item.category || (item.note_type === "behavioral" ? "Practice" : "Notes");
+          if (catVal && ![...noteCatSelect.options].some((o) => o.value === catVal)) {
+            const opt = document.createElement("option");
+            opt.value = catVal;
+            opt.textContent = catVal;
+            noteCatSelect.appendChild(opt);
+          }
           document.getElementById("edTitle").value = item.title;
           document.getElementById("edBody").innerHTML = item.rich_body || "";
-          document.getElementById("edNoteCat").value = item.category || (item.note_type === "behavioral" ? "Practice" : "Notes");
+          noteCatSelect.value = catVal;
           document.getElementById("edNoteKanban").value = item.parent_card_id || "";
         }
       } else {
@@ -2033,6 +2190,16 @@
         document.getElementById("edSprint").value = "2027-Q1";
         document.getElementById("edCue").value = "";
         document.getElementById("edNoteKanban").value = "";
+        if (defaultType === "behavioral") {
+          const noteCatSelect = document.getElementById("edNoteCat");
+          if (![...noteCatSelect.options].some((o) => o.value === "Practice")) {
+            const opt = document.createElement("option");
+            opt.value = "Practice";
+            opt.textContent = "Practice";
+            noteCatSelect.appendChild(opt);
+          }
+          noteCatSelect.value = "Practice";
+        }
         if (activeTab === "board") document.getElementById("edStatus").value = boardStage;
         if (activeTab === "tasks" && taskCategoryFilter !== "All") document.getElementById("edTaskTarget").value = `cat:${taskCategoryFilter}`;
       }
@@ -2045,24 +2212,48 @@
       const box = document.getElementById("embeddedTasksBox");
       box.style.display = "block";
       const linked = sortTasksList(state.tasks.filter((t) => t.parent_card_id === cardId));
-      document.getElementById("embeddedTasksList").innerHTML = linked.length ? linked.map((t) => `<div style="display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--border);"><input type="checkbox" class="item-check" ${t.is_done ? "checked" : ""} onchange="toggleTask('${t.id}', this.checked).then(() => renderEmbeddedTasks('${cardId}'));" /><div style="flex:1;" onclick="editSubTask('${t.id}', '${cardId}')">${esc(t.title)}</div></div>`).join("") : `<div style="font-size:0.82rem;color:var(--muted);">No linked tasks yet.</div>`;
+      document.getElementById("embeddedTasksList").innerHTML = linked.length
+        ? linked.map((t) => `
+            <div class="linked-row">
+              <input type="checkbox" class="item-check" ${t.is_done ? "checked" : ""} onchange="toggleTask('${t.id}', this.checked).then(() => renderEmbeddedTasks('${cardId}'));" />
+              <div class="linked-row-main" onclick="editSubTask('${t.id}', '${cardId}')">
+                <div style="${t.is_done ? "text-decoration:line-through;color:var(--muted);" : "font-weight:600;"}">${esc(t.title)}</div>
+              </div>
+              <div class="linked-row-actions">
+                <button type="button" class="mini-btn" onclick="editSubTask('${t.id}', '${cardId}')">Edit</button>
+                <button type="button" class="mini-btn" onclick="archiveLinkedItem('tasks', '${t.id}', () => renderEmbeddedTasks('${cardId}'))">✕</button>
+              </div>
+            </div>
+          `).join("")
+        : `<div style="font-size:0.82rem;color:var(--muted);padding:6px 0;">No linked tasks yet.</div>`;
     }
     function renderEmbeddedNotes(cardId) {
-      const box = document.getElementById("embeddedNotesBox");
-      const previewEl = document.getElementById("embeddedNotesPreview");
-      const listEl = document.getElementById("embeddedNotesList");
-      box.style.display = "block";
+      const practiceEl = document.getElementById("embeddedPracticeList");
+      const notesBox = document.getElementById("embeddedNotesBox");
+      const notesListEl = document.getElementById("embeddedNotesList");
+      notesBox.style.display = "block";
+
       const linked = state.notes.filter((n) => n.parent_card_id === cardId);
-      const behavioralNotes = linked.filter((n) => n.note_type === "behavioral" && (n.rich_body || "").trim());
-      const previewSource = behavioralNotes.length ? behavioralNotes : linked.filter((n) => (n.rich_body || "").trim());
-      if (previewSource.length) {
-        previewEl.style.display = "block";
-        previewEl.innerHTML = previewSource.map((n) => `<div style="margin-bottom:10px;padding-bottom:8px;border-bottom:1px solid var(--border);"><div class="practice-box-title">${esc(n.title)} · ${esc(n.note_type === "behavioral" ? "Behavioral" : n.category || "Note")}</div><div class="practice-note-preview">${n.rich_body}</div></div>`).join("");
-      } else {
-        previewEl.style.display = "none";
-        previewEl.innerHTML = "";
-      }
-      listEl.innerHTML = linked.length ? linked.map((n) => `<div style="display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--border);cursor:pointer;" onclick="editLinkedNote('${n.id}', '${n.note_type}', '${cardId}')"><div style="flex:1;"><div>📝 ${esc(n.title)}</div><div style="font-size:0.74rem;color:var(--muted);">${esc(n.category)}</div></div><button type="button" class="icon-btn">Open →</button></div>`).join("") : `<div style="font-size:0.82rem;color:var(--muted);">No linked notes yet.</div>`;
+      const practiceNotes = linked.filter((n) => n.note_type === "behavioral" || String(n.category || "").toLowerCase() === "practice");
+      const generalNotes = linked.filter((n) => !practiceNotes.includes(n));
+
+      const renderNoteRows = (rows, emptyText) => rows.length
+        ? rows.map((n) => `
+            <div class="linked-row">
+              <div class="linked-row-main" onclick="editLinkedNote('${n.id}', '${n.note_type || "note"}', '${cardId}')">
+                <div style="font-weight:600;">${esc(n.title)}</div>
+                ${(n.rich_body || "").trim() ? `<div class="practice-note-preview">${n.rich_body}</div>` : ""}
+              </div>
+              <div class="linked-row-actions">
+                <button type="button" class="mini-btn" onclick="editLinkedNote('${n.id}', '${n.note_type || "note"}', '${cardId}')">Edit</button>
+                <button type="button" class="mini-btn" onclick="archiveLinkedItem('notes', '${n.id}', () => renderEmbeddedNotes('${cardId}'))">✕</button>
+              </div>
+            </div>
+          `).join("")
+        : `<div style="font-size:0.82rem;color:var(--muted);padding:4px 0;">${emptyText}</div>`;
+
+      practiceEl.innerHTML = renderNoteRows(practiceNotes, "No practice agreements linked yet.");
+      notesListEl.innerHTML = renderNoteRows(generalNotes, "No linked notes yet.");
     }
     async function addSubTask() {
       if (!editingItem || editingItem.type !== "kanban") return;
@@ -2136,13 +2327,19 @@
         } else {
           const noteType = type === "idea" ? "idea" : type === "behavioral" ? "behavioral" : "note";
           const selectedCat = document.getElementById("edNoteCat").value;
+          const category = noteType === "behavioral" && (!selectedCat || selectedCat === "Notes")
+            ? "Practice"
+            : selectedCat;
           const payload = {
             title,
             rich_body,
             note_type: noteType,
-            category: noteType === "behavioral" && selectedCat === "Notes" ? "Practice" : selectedCat,
+            category,
             parent_card_id: document.getElementById("edNoteKanban").value || null,
           };
+          if (editingItem) await api(`/api/notes/${editingItem.id}`, { method: "PATCH", body: JSON.stringify(payload) });
+          else await api("/api/notes", { method: "POST", body: JSON.stringify(payload) });
+        }
           if (editingItem) await api(`/api/notes/${editingItem.id}`, { method: "PATCH", body: JSON.stringify(payload) });
           else await api("/api/notes", { method: "POST", body: JSON.stringify(payload) });
         }
