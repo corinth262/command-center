@@ -3532,14 +3532,15 @@ let wakeLockSentinel = null;
       const t = document.getElementById("edType").value;
       document.getElementById("fields-task").style.display = t === "task" ? "block" : "none";
       document.getElementById("fields-kanban").style.display = t === "kanban" ? "block" : "none";
-      document.getElementById("fields-note").style.display = t === "note" || t === "idea" ? "block" : "none";
-      if (t === "task") {
-        syncTaskPillarVisibility();
-        syncRecurrenceFields();
-      }
-      if (t === "note" || t === "idea") {
-        syncOpenKanbanBtn();
-      }
+      document.getElementById("fields-note").style.display =
+     t === "note" || t === "idea" || t === "behavioral" ? "block" : "none";
+   if (t === "task") {
+     syncTaskPillarVisibility();
+     syncRecurrenceFields();
+   }
+   if (t === "note" || t === "idea" || t === "behavioral") {
+     syncOpenKanbanBtn();
+   }
     }
 
     function formatReminder(val) {
@@ -3593,7 +3594,7 @@ let wakeLockSentinel = null;
          document.getElementById("edReminderTimeText").value = "";
          document.getElementById("edReminderTime").value = "";
        }
-        } else if (type === "kanban") {
+       } else if (type === "kanban") {
           const item = state.kanban_cards.find((x) => x.id === id);
           document.getElementById("edTitle").value = item.title;
           document.getElementById("edBody").innerHTML = item.rich_body || "";
@@ -3603,7 +3604,15 @@ let wakeLockSentinel = null;
           document.getElementById("edCue").value = item.trigger_cue || "";
           renderEmbeddedTasks(id);
           renderEmbeddedNotes(id);
-         } else {
+        } else {
+          const item = state.notes.find((x) => x.id === id);
+          document.getElementById("edTitle").value = item.title;
+          document.getElementById("edBody").innerHTML = item.rich_body || "";
+          document.getElementById("edNoteCat").value =
+            item.category || (item.note_type === "behavioral" ? "Practice" : "Notes");
+          document.getElementById("edNoteKanban").value = item.parent_card_id || "";
+        }
+      } else {
        const item = state.notes.find((x) => x.id === id);
        document.getElementById("edTitle").value = item.title;
        document.getElementById("edBody").innerHTML = item.rich_body || "";
@@ -3617,7 +3626,6 @@ let wakeLockSentinel = null;
         document.getElementById("edTaskPillar").value = "";
         document.getElementById("edRecurrence").value = "";
         document.getElementById("edDue").value = activeTab === "review" && selectedReviewDate ? selectedReviewDate : "";
-        document.getElementById("edReminder").value = "";
         document.getElementById("edReminderTime").value = "";
         document.getElementById("edSprint").value = "2027-Q1";
         document.getElementById("edCue").value = "";
@@ -3820,7 +3828,7 @@ let wakeLockSentinel = null;
           if (editingItem) await api(`/api/kanban/${editingItem.id}`, { method: "PATCH", body: JSON.stringify(payload) });
           else await api("/api/kanban", { method: "POST", body: JSON.stringify(payload) });
         } else {
-         
+         const noteType = type === "idea" ? "idea" : type === "behavioral" ? "behavioral" : "note";
        const selectedCat = document.getElementById("edNoteCat").value;
        const payload = {
          title,
