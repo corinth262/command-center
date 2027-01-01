@@ -873,6 +873,7 @@
         <option value="kanban">Kanban Card</option>
         <option value="note">Note (Vault)</option>
         <option value="idea">Idea (Vault)</option>
+        <option value="behavioral">Behavioral (Practice)</option>
       </select>
 
       <label>Title</label>
@@ -2831,8 +2832,11 @@ renderCoachOutput(
     }
    function renderVault() {
       let items = (state.notes || []).filter(
-        (n) => n.note_type !== "recipe" && String(n.category || "").toLowerCase() !== "recipes"
-      );
+  (n) =>
+    n.note_type !== "recipe" &&
+    n.note_type !== "behavioral" &&
+    String(n.category || "").toLowerCase() !== "recipes"
+);
       if (vaultTypeFilter !== "all") items = items.filter((n) => n.note_type === vaultTypeFilter);
       document.getElementById("vaultList").innerHTML = items.length
         ? items
@@ -3485,19 +3489,19 @@ let wakeLockSentinel = null;
     }
 
     function draftNoteFromCard() {
-      const cardId = (typeof editingItem !== "undefined" && editingItem && editingItem.id) || "";
-      if (!cardId) {
-        showToast("Save the Kanban card first before linking a note.");
-        return;
-      }
-      returnToKanbanId = cardId;
-      openEditor("note", null);
-      const sel = document.getElementById("edNoteKanban");
-      if (sel) {
-        sel.value = cardId;
-        if (typeof syncOpenKanbanBtn === "function") syncOpenKanbanBtn();
-      }
-    }
+  const cardId = (typeof editingItem !== "undefined" && editingItem && editingItem.id) || "";
+  if (!cardId) {
+    showToast("Save the Kanban card first before linking a behavioral practice.");
+    return;
+  }
+  returnToKanbanId = cardId;
+  openEditor("behavioral", null);
+  const sel = document.getElementById("edNoteKanban");
+  if (sel) {
+    sel.value = cardId;
+    if (typeof syncOpenKanbanBtn === "function") syncOpenKanbanBtn();
+  }
+}
 
     function syncOpenKanbanBtn() {
       const cardId = document.getElementById("edNoteKanban").value;
@@ -3599,13 +3603,14 @@ let wakeLockSentinel = null;
           document.getElementById("edCue").value = item.trigger_cue || "";
           renderEmbeddedTasks(id);
           renderEmbeddedNotes(id);
-        } else {
-          const item = state.notes.find((x) => x.id === id);
-          document.getElementById("edTitle").value = item.title;
-          document.getElementById("edBody").innerHTML = item.rich_body || "";
-          document.getElementById("edNoteCat").value = item.category || "Notes";
-          document.getElementById("edNoteKanban").value = item.parent_card_id || "";
-        }
+        } } else {
+       const item = state.notes.find((x) => x.id === id);
+       document.getElementById("edTitle").value = item.title;
+       document.getElementById("edBody").innerHTML = item.rich_body || "";
+       document.getElementById("edNoteCat").value =
+            item.category || (item.note_type === "behavioral" ? "Practice" : "Notes");
+       document.getElementById("edNoteKanban").value = item.parent_card_id || "";
+     }
       } else {
         document.getElementById("edTitle").value = "";
         document.getElementById("edBody").innerHTML = "";
@@ -3666,14 +3671,20 @@ let wakeLockSentinel = null;
   const linked = state.notes.filter((n) => n.parent_card_id === cardId);
 
   if (previewEl) {
-    const withBody = linked.filter((n) => (n.rich_body || "").trim());
-    if (withBody.length) {
+    const behavioralNotes = linked.filter(
+      (n) => n.note_type === "behavioral" && (n.rich_body || "").trim()
+    );
+    const previewSource = behavioralNotes.length
+      ? behavioralNotes
+      : linked.filter((n) => (n.rich_body || "").trim());
+
+    if (previewSource.length) {
       previewEl.style.display = "block";
-      previewEl.innerHTML = withBody
+      previewEl.innerHTML = previewSource
         .map(
           (n) => `
             <div style="margin-bottom:10px; padding-bottom:8px; border-bottom:1px solid var(--border);">
-              <div class="practice-box-title">${esc(n.title)} · ${esc(n.category || "Note")}</div>
+              <div class="practice-box-title">${esc(n.title)} · ${esc(n.note_type === "behavioral" ? "Behavioral" : n.category || "Note")}</div>
               <div class="practice-note-preview">${n.rich_body}</div>
             </div>`
         )
@@ -3809,11 +3820,15 @@ let wakeLockSentinel = null;
           if (editingItem) await api(`/api/kanban/${editingItem.id}`, { method: "PATCH", body: JSON.stringify(payload) });
           else await api("/api/kanban", { method: "POST", body: JSON.stringify(payload) });
         } else {
-          const payload = {
-            title, rich_body,
-            note_type: type === "idea" ? "idea" : "note",
-            category: document.getElementById("edNoteCat").value,
-            parent_card_id: document.getElementById("edNoteKanban").value || null,
+         
+       const selectedCat = document.getElementById("edNoteCat").value;
+       const payload = {
+         title,
+         rich_body,
+         note_type: noteType,
+         category: noteType === "behavioral" && selectedCat === "Notes" ? "Practice" : selectedCat,
+         parent_card_id: document.getElementById("edNoteKanban").value || null,
+       };
           };
           if (editingItem) await api(`/api/notes/${editingItem.id}`, { method: "PATCH", body: JSON.stringify(payload) });
           else await api("/api/notes", { method: "POST", body: JSON.stringify(payload) });
