@@ -2096,6 +2096,7 @@
         const linkBadge = linkedCard ? `<span class="badge kanban">↗ ${esc(linkedCard.title)}</span>` : "";
         const preview = (n.rich_body || "").trim() ? `<div class="rich-preview">${n.rich_body}</div>` : "";
         return `<div class="card" onclick="openEditor('${n.note_type}', '${n.id}')" style="cursor:pointer;"><div class="item-title">${esc(n.title)}</div><div class="item-meta"><span class="badge">${esc(n.note_type)}</span>${catBadge}${linkBadge}</div>${preview}</div>`;
+    }).join("") : `<div class="empty">Your vault is empty.</div>`;
     }
 
     function parseJsonArray(val) {
