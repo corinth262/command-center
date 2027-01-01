@@ -1875,8 +1875,11 @@
     }
     function cardHtml(c) {
       const labelColor = getLabelColor(c.pillar);
-      const noteCount = state.notes.filter((n) => n.parent_card_id === c.id).length;
-      return `<div class="card" onclick="openEditor('kanban', '${c.id}')" style="cursor:pointer; border-left: 4px solid ${labelColor};"><div class="item-title">${esc(c.title)}</div><div class="item-meta"><span class="badge" style="background:${hexToRgba(labelColor, 0.18)}; color:${labelColor};">${esc(c.pillar)}</span>${noteCount ? `<span class="badge done">📝 ${noteCount}</span>` : ""}</div></div>`;
+      const openTaskCount = state.tasks.filter((t) => t.parent_card_id === c.id && !t.is_done).length;
+      const practiceCount = state.notes.filter(
+        (n) => n.parent_card_id === c.id && (n.note_type === "behavioral" || String(n.category || "").toLowerCase() === "practice")
+      ).length;
+      return `<div class="card" onclick="openEditor('kanban', '${c.id}')" style="cursor:pointer; border-left: 4px solid ${labelColor};"><div class="item-title">${esc(c.title)}</div><div class="item-meta"><span class="badge" style="background:${hexToRgba(labelColor, 0.18)}; color:${labelColor};">${esc(c.pillar)}</span><span class="badge kanban">${openTaskCount} open ${openTaskCount === 1 ? "task" : "tasks"}</span>${practiceCount ? `<span class="badge done">${practiceCount} ${practiceCount === 1 ? "practice" : "practices"}</span>` : ""}</div></div>`;
     }
 
     function selectReviewDay(dateStr) { selectedReviewDate = selectedReviewDate === dateStr ? null : dateStr; renderReview(); }
@@ -1981,15 +1984,33 @@
       if (!list) return;
       const recipes = state.recipes || [];
       document.getElementById("recipeCount").textContent = String(recipes.length);
-      list.innerHTML = recipes.length ? recipes.map((r) => `<div class="card" onclick="openRecipeModal('${escapeHtml(r.id)}')"><div class="item-title">${escapeHtml(r.title || "Untitled Recipe")}</div></div>`).join("") : `<div class="empty">No recipes yet.</div>`;
+      list.innerHTML = recipes.length
+        ? recipes.map((r) => {
+            const ingredients = parseJsonArray(r.ingredients_json);
+            const count = ingredients.length;
+            const cat = r.category || "Uncategorized";
+            return `<div class="card" onclick="openRecipeModal('${escapeHtml(r.id)}')" style="cursor:pointer;"><div class="item-title">${escapeHtml(r.title || "Untitled Recipe")}</div><div class="item-meta" style="margin-top:6px;"><span class="badge">${escapeHtml(cat)}</span><span class="badge done">${count} ${count === 1 ? "ingredient" : "ingredients"}</span></div></div>`;
+          }).join("")
+        : `<div class="empty">No recipes yet.</div>`;
     }
     function openRecipeModal(recipeId = null) {
       editingRecipeId = recipeId;
       const r = recipeId ? (state.recipes || []).find((x) => x.id === recipeId) : null;
+      const isExisting = Boolean(r);
+      document.getElementById("recipeModalTitle").textContent = isExisting ? (r.title || "Recipe") : "Add / Extract Recipe";
+      document.getElementById("recipeCookModeBar").style.display = isExisting ? "block" : "none";
+      document.getElementById("recipeGeminiExtractSection").style.display = isExisting ? "none" : "block";
+      document.getElementById("recArchiveBtn").style.display = isExisting ? "inline-block" : "none";
+      document.getElementById("recGroceryBtn").style.display = isExisting ? "inline-block" : "none";
       document.getElementById("recTitle").value = r?.title || "";
       document.getElementById("recCategory").value = r?.category || "Dinner";
+      document.getElementById("recServings").value = r?.servings || "";
+      document.getElementById("recPrep").value = r?.prep_time || "";
+      document.getElementById("recCook").value = r?.cook_time || "";
       document.getElementById("recIngredients").value = parseJsonArray(r?.ingredients_json).join("\n");
       document.getElementById("recInstructions").value = parseJsonArray(r?.instructions_json).join("\n");
+      document.getElementById("recNotes").value = r?.notes || "";
+      document.getElementById("recipeModalStatus").textContent = "";
       document.getElementById("recipeModal").classList.add("open");
     }
     async function saveRecipe() {
@@ -2005,12 +2026,128 @@
     }
     async function archiveRecipe() { if (editingRecipeId) { await api(`/api/recipes/${editingRecipeId}`, { method: "PATCH", body: JSON.stringify({ is_archived: 1 }) }); closeModal("recipeModal"); await loadAll(); } }
     async function exportRecipeToGrocery() {}
-    async function extractRecipeWithGemini() {}
-    function openCookModeFromModal() {}
-    function closeCookMode() { closeModal("cookModeModal"); }
-    function toggleWakeLock() {}
-    function resetCookChecks() {}
+    async function extractRecipeWithGemini() {
+      const rawText = document.getElementById("recRawInput").value.trim();
+      const statusEl = document.getElementById("recipeModalStatus");
+      if (!rawText) {
+        showToast("Paste recipe text first.");
+        return;
+      }
+      if (statusEl) statusEl.textContent = "Extracting with Gemini…";
+      try {
+        const res = await api("/api/ai", {
+          method: "POST",
+          body: JSON.stringify({
+            mode: "recipe",
+            payload: { text: rawText },
+          }),
+        });
+        const data = res?.data || res || {};
+        if (data.title) document.getElementById("recTitle").value = data.title;
+        if (Array.isArray(data.ingredients) && data.ingredients.length) {
+          document.getElementById("recIngredients").value = data.ingredients.join("\n");
+        }
+        if (Array.isArray(data.instructions) && data.instructions.length) {
+          document.getElementById("recInstructions").value = data.instructions.join("\n");
+        }
+        if (statusEl) statusEl.textContent = "Extracted. Review fields and tap Save Recipe.";
+        showToast("Recipe extracted");
+      } catch (e) {
+        console.error("extractRecipeWithGemini failed:", e);
+        if (statusEl) statusEl.textContent = "Extraction failed — check Gemini API key or paste manually.";
+        showToast("Gemini extract failed");
+      }
+    }
+async function requestWakeLock() {
+      if (!("wakeLock" in navigator) || !wakeLockDesired) return;
+      try {
+        wakeLockSentinel = await navigator.wakeLock.request("screen");
+        wakeLockSentinel.addEventListener("release", () => {
+          wakeLockSentinel = null;
+          updateWakeLockUi();
+        });
+        updateWakeLockUi();
+      } catch (e) {
+        wakeLockSentinel = null;
+        updateWakeLockUi(e?.message || "Wake lock unavailable");
+      }
+    }
 
+    async function releaseWakeLock() {
+      try {
+        if (wakeLockSentinel) {
+          await wakeLockSentinel.release();
+          wakeLockSentinel = null;
+        }
+      } catch (_) {}
+      updateWakeLockUi();
+    }
+
+    function updateWakeLockUi(note = "") {
+      const btn = document.getElementById("wakeLockBtn");
+      const status = document.getElementById("wakeLockStatus");
+      if (btn) {
+        btn.textContent = wakeLockDesired ? "Keep Screen On: ON" : "Keep Screen On: OFF";
+        btn.classList.toggle("primary", wakeLockDesired);
+      }
+      if (status) {
+        if (note) status.textContent = note;
+        else if (!("wakeLock" in navigator)) status.textContent = "Screen wake lock is not supported in this browser.";
+        else if (wakeLockSentinel) status.textContent = "Screen wake lock active while Cook Mode is open.";
+        else if (wakeLockDesired) status.textContent = "Screen wake lock will re-engage when visible.";
+        else status.textContent = "Screen wake lock turned off.";
+      }
+    }
+
+    async function toggleWakeLock() {
+      wakeLockDesired = !wakeLockDesired;
+      if (wakeLockDesired) await requestWakeLock();
+      else await releaseWakeLock();
+    }
+
+    function openCookModeFromModal() {
+      const r = editingRecipeId ? (state.recipes || []).find((x) => x.id === editingRecipeId) : null;
+      const title = document.getElementById("recTitle").value.trim() || r?.title || "Recipe";
+      const category = document.getElementById("recCategory").value.trim() || r?.category || "Dinner";
+      const servings = document.getElementById("recServings").value.trim() || r?.servings || "";
+      const cookTime = document.getElementById("recCook").value.trim() || r?.cook_time || "";
+      const ingredients = parseJsonArray(document.getElementById("recIngredients").value);
+      const steps = parseRecipeSteps(document.getElementById("recInstructions").value);
+
+      activeCookRecipeId = editingRecipeId || title;
+      document.getElementById("cookTitle").textContent = title;
+      document.getElementById("cookMeta").textContent = [category, servings && `${servings} servings`, cookTime && `Cook: ${cookTime}`].filter(Boolean).join(" · ");
+
+      document.getElementById("cookIngredients").innerHTML = ingredients.length
+        ? ingredients.map((ing) => `<li>${escapeHtml(ing)}</li>`).join("")
+        : `<li style="color:var(--muted);">No ingredients listed.</li>`;
+
+      const stepsEl = document.getElementById("cookStepsList");
+      stepsEl.innerHTML = steps.length
+        ? steps.map((step, i) => `<li data-step="${i}" onclick="this.classList.toggle('done-step')">${escapeHtml(step)}</li>`).join("")
+        : `<li style="color:var(--muted);">No instructions listed.</li>`;
+
+      wakeLockDesired = true;
+      document.getElementById("cookModeModal").classList.add("open");
+      requestWakeLock();
+    }
+
+    function resetCookChecks() {
+      document.querySelectorAll("#cookStepsList li.done-step").forEach((el) => el.classList.remove("done-step"));
+      showToast("Step checks reset");
+    }
+
+    async function closeCookMode() {
+      activeCookRecipeId = null;
+      closeModal("cookModeModal");
+      await releaseWakeLock();
+    }
+
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible" && activeCookRecipeId && wakeLockDesired && !wakeLockSentinel) {
+        requestWakeLock();
+      }
+    });
     async function openScorecardModal() {
       document.getElementById("scorecardModal").classList.add("open");
       try {
