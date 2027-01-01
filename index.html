@@ -452,7 +452,7 @@
       background: var(--surface);
       border-top: 1px solid var(--border);
       display: grid;
-      grid-template-columns: repeat(6, 1fr);
+      grid-template-columns: repeat(7, 1fr);
       z-index: 25;
       padding-bottom: env(safe-area-inset-bottom);
     }
@@ -1995,7 +1995,7 @@
       const weekTotal = days.reduce((sum, d) => sum + d.tasks.length, 0);
       const weekTotalEl = document.getElementById("reviewWeekTotal");
       if (weekTotalEl) weekTotalEl.textContent = `${weekTotal} due`;
-      sstripEl.innerHTML = days.map((d) => {
+      stripEl.innerHTML = days.map((d) => {
         const count = d.tasks.length;
         const countClass = count >= 5 ? "high" : count >= 3 ? "med" : count >= 1 ? "low" : "";
         return `<div class="day-cell ${selectedReviewDate === d.dateStr ? "selected" : ""}" onclick="selectReviewDay('${d.dateStr}')"><div class="day-name">${d.dayName}</div><div class="day-num">${d.dayNum}</div><div class="day-count ${countClass}">${count}</div></div>`;
