@@ -2340,9 +2340,6 @@
           if (editingItem) await api(`/api/notes/${editingItem.id}`, { method: "PATCH", body: JSON.stringify(payload) });
           else await api("/api/notes", { method: "POST", body: JSON.stringify(payload) });
         }
-          if (editingItem) await api(`/api/notes/${editingItem.id}`, { method: "PATCH", body: JSON.stringify(payload) });
-          else await api("/api/notes", { method: "POST", body: JSON.stringify(payload) });
-        }
         const backToCard = returnToKanbanId;
         returnToKanbanId = null;
         await loadAll();
