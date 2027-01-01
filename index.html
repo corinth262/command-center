@@ -204,6 +204,35 @@
       max-height: 54px;
       overflow: hidden;
     }
+    .practice-box {
+  margin-top: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+}
+.practice-box-title {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+.practice-note-preview {
+  font-size: 0.86rem;
+  line-height: 1.45;
+  color: var(--text);
+}
+.practice-note-preview ul,
+.practice-note-preview ol {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}
+.practice-note-preview li {
+  margin-bottom: 4px;
+}
 
     /* Vehicle Profile & Specs */
     .spec-grid {
@@ -929,10 +958,12 @@
           </div>
         </div>
         <div id="embeddedNotesBox" style="display:none; margin-top:12px;">
-          <label>Linked Notes</label>
-          <button type="button" class="btn btn-secondary" style="margin-top:6px;margin-bottom:8px;font-size:12px;padding:6px 10px;" onclick="draftNoteFromCard()">+ Draft Linked Note</button>
-          <div id="embeddedNotesList"></div>
-        </div>
+  <label>Practice & Agreements (from Linked Notes)</label>
+  <div id="embeddedNotesPreview" class="practice-box" style="display:none;"></div>
+  <label style="margin-top:10px;">Linked Notes</label>
+  <button type="button" class="btn btn-secondary" style="margin-top:6px;margin-bottom:8px;font-size:12px;padding:6px 10px;" onclick="draftNoteFromCard()">+ Draft Linked Note</button>
+  <div id="embeddedNotesList"></div>
+</div>
       </div>
 
       <!-- Note/Idea-specific fields -->
@@ -3627,23 +3658,46 @@ let wakeLockSentinel = null;
     }
 
     function renderEmbeddedNotes(cardId) {
-      const box = document.getElementById("embeddedNotesBox");
-      box.style.display = "block";
-      const linked = state.notes.filter((n) => n.parent_card_id === cardId);
-      document.getElementById("embeddedNotesList").innerHTML = linked.length
-        ? linked
-            .map(
-              (n) => `<div style="display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--border);cursor:pointer;" onclick="editLinkedNote('${n.id}', '${n.note_type}', '${cardId}')">
-                <div style="flex:1;min-width:0;">
-                  <div style="font-size:0.9rem;">📝 ${esc(n.title)}</div>
-                  <div style="font-size:0.74rem;color:var(--muted);">${esc(n.category)}</div>
-                </div>
-                <button type="button" class="icon-btn" style="padding:5px 8px;font-size:0.8rem;">Open →</button>
-              </div>`
-            )
-            .join("")
-        : `<div style="font-size:0.82rem;color:var(--muted);padding:4px 0;">No linked notes yet. Link any note in Vault to this card.</div>`;
+  const box = document.getElementById("embeddedNotesBox");
+  const previewEl = document.getElementById("embeddedNotesPreview");
+  const listEl = document.getElementById("embeddedNotesList");
+  box.style.display = "block";
+
+  const linked = state.notes.filter((n) => n.parent_card_id === cardId);
+
+  if (previewEl) {
+    const withBody = linked.filter((n) => (n.rich_body || "").trim());
+    if (withBody.length) {
+      previewEl.style.display = "block";
+      previewEl.innerHTML = withBody
+        .map(
+          (n) => `
+            <div style="margin-bottom:10px; padding-bottom:8px; border-bottom:1px solid var(--border);">
+              <div class="practice-box-title">${esc(n.title)} · ${esc(n.category || "Note")}</div>
+              <div class="practice-note-preview">${n.rich_body}</div>
+            </div>`
+        )
+        .join("");
+    } else {
+      previewEl.style.display = "none";
+      previewEl.innerHTML = "";
     }
+  }
+
+  listEl.innerHTML = linked.length
+    ? linked
+        .map(
+          (n) => `<div style="display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--border);cursor:pointer;" onclick="editLinkedNote('${n.id}', '${n.note_type}', '${cardId}')">
+            <div style="flex:1;min-width:0;">
+              <div style="font-size:0.9rem;">📝 ${esc(n.title)}</div>
+              <div style="font-size:0.74rem;color:var(--muted);">${esc(n.category)}</div>
+            </div>
+            <button type="button" class="icon-btn" style="padding:5px 8px;font-size:0.8rem;">Open →</button>
+          </div>`
+        )
+        .join("")
+    : `<div style="font-size:0.82rem;color:var(--muted);padding:4px 0;">No linked notes yet. Link any note in Vault to this card.</div>`;
+}
 
     async function addSubTask() {
       if (!editingItem || editingItem.type !== "kanban") return;
